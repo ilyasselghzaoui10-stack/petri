@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Éditeur et simulateur de réseaux de Petri</title>
+<style>
+:root{color-scheme:light;--navy:#1b365d;--bg:#eef2f6;--panel:#fff;--soft:#f3f6f9;--ink:#17202c;--mute:#5a6878;--line:#d3dbe4;--accent:#1f5fa8;--accent-soft:#e1ecf8;--pre:#b93226;--pre-soft:#fbe9e7;--post:#19783f;--post-soft:#e4f4ea;--warn:#8a5a00;--warn-soft:#fdf1d6;--fire:#17b257;--shadow:0 6px 24px rgba(20,35,60,.16)}
+:root[data-theme=dark]{color-scheme:dark;--navy:#13233b;--bg:#0e141c;--panel:#17202b;--soft:#1f2a37;--ink:#e7edf4;--mute:#9cacbd;--line:#324153;--accent:#7db4f2;--accent-soft:#213a57;--pre:#ff8f82;--pre-soft:#40221f;--post:#6fd896;--post-soft:#183626;--warn:#f2c464;--warn-soft:#3a2f16;--fire:#2fd274;--shadow:0 6px 24px rgba(0,0,0,.5)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+h2,h3,p{margin:0}
+.num{font-family:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;font-variant-numeric:tabular-nums}
+.pre{color:var(--pre)}.post{color:var(--post)}.mute{color:var(--mute)}
+[hidden]{display:none!important}
+
+/* barre d'outils */
+header{display:flex;align-items:center;gap:6px 14px;padding:7px 12px;background:var(--navy);color:#fff;flex-wrap:wrap;position:relative;z-index:20}
+header h1{font-size:15px;font-weight:600;margin:0;white-space:nowrap}
+.grp{display:flex;gap:3px;align-items:center}
+.grp.tools{background:rgba(255,255,255,.1);border-radius:9px;padding:3px}
+.tb{display:inline-flex;align-items:center;gap:6px;height:34px;min-width:34px;justify-content:center;padding:0 9px;border:0;border-radius:7px;background:transparent;color:#fff;white-space:nowrap}
+.tb:hover:not(:disabled){background:rgba(255,255,255,.17)}
+.tb[aria-pressed=true]{background:#fff;color:#1b365d}
+header :focus-visible{outline-color:#fff}
+.tb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.spacer{flex:1}
+.menu{position:relative}
+.menu>summary{list-style:none;cursor:pointer}
+.menu>summary::-webkit-details-marker{display:none}
+.menu[open]>summary{background:rgba(255,255,255,.17)}
+.menu>div{position:absolute;right:0;top:40px;min-width:290px;max-width:calc(100vw - 24px);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;max-height:75vh;overflow:auto}
+.menu>div button{display:flex;justify-content:space-between;gap:16px;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:6px}
+.menu>div button:hover,.menu>div button:focus-visible{background:var(--accent-soft)}
+.menu>div button:focus-visible{outline-color:var(--accent)}
+.menu>div p{padding:7px 10px 2px;font-weight:600;color:var(--mute);font-size:12.5px}
+kbd{font:12px ui-monospace,Consolas,monospace;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:var(--soft);white-space:nowrap}
+
+/* zones */
+main{flex:1;display:flex;min-height:0}
+#left{flex:1;min-width:0;display:flex;flex-direction:column}
+#stage{flex:1;position:relative;min-height:0;overflow:hidden}
+#canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;outline-offset:-3px}
+#canvas[data-tool=select]{cursor:grab}#canvas.panning{cursor:grabbing!important}
+#canvas[data-tool=place],#canvas[data-tool=transition],#canvas[data-tool=arc]{cursor:crosshair}
+#canvas[data-tool=plus],#canvas[data-tool=minus]{cursor:cell}#canvas[data-tool=delete]{cursor:not-allowed}
+#canvas[data-tool=select] [data-kind=place],#canvas[data-tool=select] [data-kind=arc]{cursor:move}
+#canvas [data-fire="1"]{cursor:pointer!important}
+#info{position:absolute;left:12px;top:12px;width:min(360px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;opacity:.96}
+#info input{width:100%;border:0;background:none;font-weight:600;font-size:15px;padding:2px 0}
+#info summary{cursor:pointer;color:var(--accent);font-size:13px}
+#info p{font-size:13px;padding-top:3px;white-space:pre-line}
+#hint{position:absolute;right:12px;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--mute);max-width:46%;pointer-events:none}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+#zoom button{border:0;background:none;height:34px;min-width:36px}#zoom button:hover{background:var(--accent-soft)}
+#zoom #zpct{min-width:56px;font-size:13px}
+#inspector{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:9px 12px;display:flex;gap:8px 12px;flex-wrap:wrap;align-items:end;width:max-content;max-width:calc(100% - 200px)}
+#inspector label{display:grid;font-size:12.5px;color:var(--mute);gap:2px}
+#inspector input{color:var(--ink);width:110px}
+#inspector input[type=number]{width:76px}
+#inspector .st{flex-basis:100%;font-size:13px}
+input.f,select.f{height:32px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.btn{height:32px;padding:0 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent)}
+.btn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--panel);font-weight:600}
+.btn svg{width:15px;height:15px;fill:currentColor}
+#inline{position:absolute;z-index:5;transform:translate(-50%,-50%);width:110px;text-align:center;box-shadow:var(--shadow);border:2px solid var(--accent)}
+
+#transport{display:flex;gap:7px 9px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+#transport label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mute)}
+#transport input[type=range]{width:96px;accent-color:var(--accent)}
+#state{margin-left:auto;font-size:13.5px}
+
+/* panneau latéral */
+#grip{width:6px;cursor:col-resize;background:var(--line);touch-action:none}#grip:hover{background:var(--accent)}
+aside{width:470px;min-width:300px;max-width:65vw;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+[role=tablist]{display:flex;border-bottom:1px solid var(--line)}
+[role=tab]{flex:1;border:0;background:none;padding:11px 4px;border-bottom:3px solid transparent;color:var(--mute);font-weight:600}
+[role=tab]:hover{color:var(--ink)}
+[role=tab][aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+[role=tabpanel]{flex:1;overflow:auto;padding:14px 16px 28px}
+section{margin-bottom:22px}
+section>h2{font-size:15px;font-weight:650;margin-bottom:7px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.scroll{overflow-x:auto;padding-bottom:2px}
+.note{background:var(--soft);border-radius:8px;padding:9px 12px;font-size:13.5px}
+.note.bad{background:var(--pre-soft)}.note.good{background:var(--post-soft)}.note.warn{background:var(--warn-soft)}
+.note+.note{margin-top:6px}
+.empty{color:var(--mute);padding:24px 8px;text-align:center}
+.mats{display:flex;flex-wrap:wrap;gap:16px 22px}
+.mats>div{max-width:100%}
+.mats h3{font-size:13.5px;margin-bottom:4px}
+table.mat{border-collapse:separate;border-spacing:2px;font-size:14px}
+.mat th{font-weight:600;padding:3px 8px;background:var(--h);color:#fff;border-radius:3px;white-space:nowrap}
+:root[data-theme=dark] .mat th{color:#10161e}
+.mat tbody th{background:var(--soft);color:var(--ink)!important;text-align:left}
+.mat td{text-align:center;min-width:38px;padding:3px 8px;color:var(--mute);font-family:ui-monospace,Consolas,monospace}
+.mat td.nz{color:var(--h);font-weight:700;background:var(--soft)}
+.mat td[data-p]:hover{outline:2px solid var(--h);outline-offset:-2px}
+.mat.k-pre{--h:var(--pre)}.mat.k-post{--h:var(--post)}.mat.k-c{--h:var(--navy)}
+:root[data-theme=dark] .mat.k-c{--h:#a9c8ec}
+.mat input{width:46px;height:30px;text-align:center;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+.mat input.ok{background:var(--post-soft);border-color:var(--post)}
+.mat input.ko{background:var(--pre-soft);border:2px solid var(--pre)}
+.mat input.vide{border:2px dashed var(--warn)}
+/* équation d'état */
+.eq{display:flex;align-items:center;gap:7px;width:max-content;font-size:13.5px;padding:3px 0}
+.eq figure{margin:0;display:grid;justify-items:center;gap:3px}
+.eq figcaption{font-size:12.5px;color:var(--mute)}
+.br{display:grid;gap:1px 10px;border:solid var(--ink);border-width:0 1.5px;border-radius:7px;padding:4px 8px;text-align:right}
+.br .hi{font-weight:700;color:var(--accent)}
+.lines{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:13px;margin-top:8px}
+table.hist{width:100%;border-collapse:collapse;font-size:13.5px}
+.hist th{text-align:left;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.hist th,.hist td{padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.hist tbody tr{cursor:pointer}.hist tbody tr:hover{background:var(--soft)}
+.hist tr[aria-selected=true]{background:var(--accent-soft)}
+.histbox{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.chip{border:1px solid var(--fire);background:var(--post-soft);color:var(--post);border-radius:7px;height:32px;padding:0 12px;font-weight:600}
+.chip:hover{filter:brightness(.95)}
+.off{color:var(--mute);font-size:13px}
+/* analyse */
+.prop{display:grid;grid-template-columns:104px 1fr;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.prop:first-of-type{border-top:0}
+.prop b.v{font-size:14.5px}.v.good{color:var(--post)}.v.bad{color:var(--pre)}.v.warn{color:var(--warn)}
+.prop .x{font-size:13.5px}.prop .x p+p,.prop .x ul{margin:4px 0 0}
+.prop ul{padding-left:18px}
+#graphbox{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+#graphbox.full{position:fixed;inset:14px;z-index:50;box-shadow:var(--shadow)}
+#graph{width:100%;height:340px;display:block;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#graphbox.full #graph{flex:1;height:auto;min-height:0}
+#graphbox .row{padding:7px 9px;background:var(--panel);border-bottom:1px solid var(--line)}
+.inv{padding:10px 0;border-top:1px solid var(--line)}.inv:first-of-type{border-top:0}
+.inv .f{font-size:14.5px;font-weight:600;overflow-wrap:anywhere}
+.inv p{font-size:13.5px;margin-top:3px}
+/* messages, dialogues */
+#toasts{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);display:grid;gap:7px;z-index:60;width:min(560px,calc(100% - 24px));pointer-events:none}
+.toast{background:var(--ink);color:var(--panel);padding:10px 15px;border-radius:9px;box-shadow:var(--shadow);animation:pop .16s}
+.toast.err{background:#a92b20;color:#fff}
+@keyframes pop{from{transform:translateY(8px);opacity:0}}
+dialog{border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);width:min(660px,calc(100vw - 24px));max-height:86vh;padding:20px 22px;overflow:auto}
+dialog::backdrop{background:rgba(10,18,30,.5)}
+dialog h2{font-size:18px;margin-bottom:10px}
+dialog h3{font-size:14px;margin:14px 0 4px}
+dialog textarea{width:100%;height:290px;font:12.5px/1.45 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--soft)}
+dl.keys{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0}dl.keys dd{margin:0}
+@media(max-width:1180px){.tb.lbl span{display:none}aside{width:400px}}
+@media(max-width:860px){
+ body{overflow:auto;height:auto}main{flex-direction:column;flex:none}
+ #toasts{position:fixed;bottom:16px;width:calc(100vw - 24px)}
+ header{gap:4px 6px}header .spacer{display:none}header h1{display:none}header .grp.tools{order:-1;overflow-x:auto;max-width:100%}
+ .menu>div{right:auto;left:0}.menu.end>div{left:auto;right:0}
+ #left{flex:none}#stage{flex:none;height:58vh;min-height:340px}#grip{display:none}
+ aside{width:auto!important;max-width:none;min-width:0}[role=tabpanel]{overflow:visible}
+ #hint{display:none}#state{margin-left:0;flex-basis:100%}#inspector{max-width:calc(100% - 24px);bottom:54px}
+ .tb{min-width:40px;height:40px}.btn,.chip{height:38px}.prop{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Réseaux de Petri</h1>
+  <div class="grp tools" id="tools" role="toolbar" aria-label="Outils d’édition"></div>
+  <div class="grp">
+    <button class="tb" id="undo" title="Annuler (Ctrl+Z)" aria-label="Annuler"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
+    <button class="tb" id="redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12" transform="translate(0 -3)"/></svg></button>
+  </div>
+  <div class="spacer"></div>
+  <div class="grp">
+    <details class="menu"><summary class="tb" title="Charger un réseau d’exemple">Exemples ▾</summary><div id="exMenu"></div></details>
+    <details class="menu end"><summary class="tb" title="Enregistrer, ouvrir, exporter">Fichier ▾</summary><div id="fileMenu">
+      <button data-act="new">Nouveau réseau</button>
+      <button data-act="open">Ouvrir (JSON ou PNML)… <kbd>Ctrl+O</kbd></button>
+      <button data-act="json">Enregistrer en JSON <kbd>Ctrl+S</kbd></button>
+      <button data-act="pnml">Exporter en PNML</button>
+      <p>Image du réseau</p>
+      <button data-act="svg">Exporter en SVG</button>
+      <button data-act="png">Exporter en PNG</button>
+      <p>Matrices Pré, Post, C</p>
+      <button data-act="csv">Exporter en CSV</button>
+      <button data-act="latex">Exporter en LaTeX…</button>
+    </div></details>
+    <button class="tb" id="theme" title="Basculer clair / sombre" aria-label="Basculer entre le mode clair et le mode sombre"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg></button>
+    <button class="tb" id="help" title="Aide et raccourcis (?)" aria-label="Aide et raccourcis">?</button>
+  </div>
+</header>
+<main>
+  <div id="left">
+    <div id="stage">
+      <svg id="canvas" tabindex="0" role="application" aria-label="Zone d’édition du réseau de Petri"></svg>
+      <div id="info"><input id="title" maxlength="120" aria-label="Titre du réseau" title="Titre du réseau (modifiable)"><details id="noteBox" open><summary>Énoncé</summary><p id="note"></p></details></div>
+      <div id="hint"></div>
+      <form id="inspector" hidden></form>
+      <div id="toasts" role="status" aria-live="polite"></div>
+      <div id="zoom"><button id="zout" title="Dézoomer (−)" aria-label="Dézoomer">−</button><button id="zpct" title="Ajuster à la fenêtre (F)">100 %</button><button id="zin" title="Zoomer (+)" aria-label="Zoomer">+</button></div>
+    </div>
+    <div id="transport" role="toolbar" aria-label="Simulation">
+      <button class="btn" id="reset" title="Revenir au marquage initial M0 (R)">Reset M0</button>
+      <button class="btn" id="back" title="Annuler le dernier tir (←)">Retour</button>
+      <button class="btn" id="step" title="Tirer une transition franchissable (→)">Pas à pas</button>
+      <button class="btn main" id="play" title="Lecture automatique (Espace)"></button>
+      <button class="btn" id="random" aria-pressed="false" title="Activé : la transition est tirée au hasard. Désactivé : on tire celle qui attend depuis le plus longtemps. (H)">Aléatoire</button>
+      <label title="Vitesse de la lecture automatique">Vitesse <input type="range" id="speed" min="0.5" max="6" step="0.5" value="1.5"><span id="speedv" class="num"></span></label>
+      <div id="state" class="num"></div>
+    </div>
+  </div>
+  <div id="grip" title="Glisser pour redimensionner le panneau"></div>
+  <aside>
+    <div role="tablist" id="tabs"></div>
+    <div role="tabpanel" id="panel" tabindex="-1"></div>
+  </aside>
+</main>
+<dialog id="dlg"></dialog>
+<input type="file" id="file" accept=".json,.pnml,.xml" hidden>
+<script>
+'use strict';
+/* ====================================================================
+ * 0. UTILITAIRES
+ * ==================================================================== */
+const OMEGA = Infinity;                       // ω : « autant de jetons que l'on veut »
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => v === OMEGA ? 'ω' : v < 0 ? '−' + (-v) : String(v);
+const signed = v => v > 0 ? '+' + v : num(v);
+const vec = M => '[' + M.map(num).join(', ') + ']ᵀ';
+const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+const leq = (A, B) => { for (let i = 0; i < A.length; i++) if (A[i] > B[i]) return false; return true; };
+const same = (A, B) => { for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return false; return true; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** Divise un vecteur entier par le PGCD de ses composantes. */
+const reduceVec = v => { const g = v.reduce(gcd, 0); return g > 1 ? v.map(x => x / g) : v; };
+
+/* ====================================================================
+ * 1. PetriNet — modèle R = < P, T, Pré, Post, M0 >
+ * ==================================================================== */
+class PetriNet {
+  static MAX_WEIGHT = 999;
+  static MAX_TOKENS = 9999;
+
+  constructor() {
+    this.title = 'Nouveau réseau';
+    this.note = '';
+    this.places = [];       // {id, name, label, x, y, tokens}   tokens = M0(Pi)
+    this.transitions = [];  // {id, name, label, x, y, rot}      rot = barre horizontale
+    this.arcs = [];         // {id, source, target, weight, bend}
+    this.seq = 1;           // compteur d'identifiants internes
+  }
+
+  /* ---- accès ---- */
+  place(id) { return this.places.find(p => p.id === id); }
+  transition(id) { return this.transitions.find(t => t.id === id); }
+  node(id) { return this.place(id) || this.transition(id); }
+  arc(id) { return this.arcs.find(a => a.id === id); }
+  kind(id) { return this.place(id) ? 'place' : this.transition(id) ? 'transition' : this.arc(id) ? 'arc' : null; }
+
+  /* ---- édition ---- */
+  nextName(prefix) {
+    let max = 0;
+    for (const n of [...this.places, ...this.transitions]) {
+      const m = n.name.match(/^([PT])(\d{1,6})$/);
+      if (m && m[1] === prefix) max = Math.max(max, +m[2]);
+    }
+    return prefix + (max + 1);
+  }
+  addPlace(x, y, o = {}) {
+    const p = { id: 'p' + this.seq++, name: o.name || this.nextName('P'), label: o.label || '', x, y, tokens: o.tokens || 0 };
+    this.places.push(p); return p;
+  }
+  addTransition(x, y, o = {}) {
+    const t = { id: 't' + this.seq++, name: o.name || this.nextName('T'), label: o.label || '', x, y, rot: !!o.rot };
+    this.transitions.push(t); return t;
+  }
+  /** Renvoie un message d'erreur, ou null si l'arc source → cible est autorisé. */
+  arcError(source, target) {
+    const a = this.kind(source), b = this.kind(target);
+    if (!a || !b || a === 'arc' || b === 'arc') return 'Arc refusé : il doit partir d’une place ou d’une transition et arriver sur l’autre type de nœud.';
+    if (source === target) return 'Arc refusé : un nœud ne peut pas être relié à lui-même.';
+    if (a === b) return a === 'place'
+      ? 'Arc refusé : Place → Place est interdit. Insérez une transition entre les deux places.'
+      : 'Arc refusé : Transition → Transition est interdit. Insérez une place entre les deux transitions.';
+    if (this.arcs.some(k => k.source === source && k.target === target))
+      return 'Cet arc existe déjà. Double-cliquez dessus pour modifier son poids.';
+    return null;
+  }
+  addArc(source, target, weight = 1, bend = 0) {
+    const err = this.arcError(source, target);
+    if (err) throw new Error(err);
+    const back = this.arcs.find(k => k.source === target && k.target === source);
+    if (back && !bend) { bend = 32; if (!back.bend) back.bend = 32; }   // écarte les deux arcs d'une boucle
+    const a = { id: 'a' + this.seq++, source, target, weight, bend };
+    this.arcs.push(a); return a;
+  }
+  remove(id) {
+    this.places = this.places.filter(p => p.id !== id);
+    this.transitions = this.transitions.filter(t => t.id !== id);
+    this.arcs = this.arcs.filter(a => a.id !== id && a.source !== id && a.target !== id);
+  }
+  nameTaken(name, exceptId) { return [...this.places, ...this.transitions].some(n => n.id !== exceptId && n.name === name); }
+
+  /* ---- méthode matricielle ---- */
+  /** Lignes = places, colonnes = transitions. C = Post − Pré. */
+  matrices() {
+    const n = this.places.length, m = this.transitions.length;
+    const zero = () => Array.from({ length: n }, () => Array(m).fill(0));
+    const pre = zero(), post = zero();
+    const pi = new Map(this.places.map((p, i) => [p.id, i]));
+    const ti = new Map(this.transitions.map((t, j) => [t.id, j]));
+    for (const a of this.arcs) {
+      if (pi.has(a.source)) pre[pi.get(a.source)][ti.get(a.target)] += a.weight;
+      else post[pi.get(a.target)][ti.get(a.source)] += a.weight;
+    }
+    const C = post.map((r, i) => r.map((v, j) => v - pre[i][j]));
+    return { pre, post, C, n, m, M0: this.places.map(p => p.tokens) };
+  }
+  /** Signature de tout ce qui influe sur le comportement (ni positions, ni noms). */
+  signature() {
+    return JSON.stringify([this.places.map(p => [p.id, p.tokens]), this.transitions.map(t => t.id), this.arcs.map(a => [a.source, a.target, a.weight])]);
+  }
+
+  /* ---- sérialisation ---- */
+  toJSON() {
+    const { title, note, places, transitions, arcs } = this;
+    return { format: 'editeur-rdp', version: 1, title, note, places, transitions, arcs };
+  }
+  static fromJSON(o) {
+    const bad = m => { throw new Error('Fichier JSON invalide : ' + m); };
+    if (!o || typeof o !== 'object') bad('le contenu n’est pas un réseau de Petri.');
+    for (const k of ['places', 'transitions', 'arcs']) if (!Array.isArray(o[k])) bad(`la liste « ${k} » est absente.`);
+    const net = new PetriNet();
+    net.title = String(o.title ?? 'Réseau importé').slice(0, 120);
+    net.note = String(o.note ?? '').slice(0, 2000);
+    const ids = new Map(), names = new Set();
+    const int = (v, d, min, max, what) => {
+      v = v === undefined || v === null ? d : Number(v);
+      if (!Number.isInteger(v) || v < min || v > max) bad(`${what} doit être un entier compris entre ${min} et ${max}.`);
+      return v;
+    };
+    const uniq = s => { let r = s, i = 2; while (names.has(r)) r = s + '_' + i++; names.add(r); return r; };
+    const read = (e, k, pref) => {
+      if (!e || e.id === undefined) bad(`un élément de « ${k} » n’a pas d’identifiant.`);
+      if (ids.has(String(e.id))) bad(`l’identifiant « ${e.id} » est utilisé deux fois.`);
+      const r = { id: pref + net.seq++, name: uniq(String(e.name || e.id).trim().slice(0, 40) || pref), label: String(e.label ?? '').slice(0, 80), x: Number(e.x), y: Number(e.y) };
+      ids.set(String(e.id), r.id); return r;
+    };
+    for (const p of o.places) { const r = read(p, 'places', 'p'); r.tokens = int(p.tokens, 0, 0, PetriNet.MAX_TOKENS, `le marquage de ${r.name}`); net.places.push(r); }
+    for (const t of o.transitions) { const r = read(t, 'transitions', 't'); r.rot = !!t.rot; net.transitions.push(r); }
+    for (const a of o.arcs) {
+      const s = ids.get(String(a?.source)), t = ids.get(String(a?.target));
+      if (!s || !t) bad(`un arc relie un nœud inexistant (${a?.source} → ${a?.target}).`);
+      const w = int(a.weight, 1, 1, PetriNet.MAX_WEIGHT, 'le poids d’un arc');
+      const dup = net.arcs.find(k => k.source === s && k.target === t);
+      if (dup) { dup.weight = Math.min(PetriNet.MAX_WEIGHT, dup.weight + w); continue; }   // arcs parallèles = somme des poids
+      const e = net.arcError(s, t); if (e) bad(e);
+      net.arcs.push({ id: 'a' + net.seq++, source: s, target: t, weight: w, bend: Number(a.bend) || 0 });
+    }
+    if ([...net.places, ...net.transitions].some(n => !Number.isFinite(n.x) || !Number.isFinite(n.y))) net.autoLayout();
+    return net;
+  }
+  clone() { return PetriNet.fromJSON(JSON.parse(JSON.stringify(this))); }
+
+  /** Placement automatique par couches (fichiers sans coordonnées). */
+  autoLayout() {
+    const all = [...this.places, ...this.transitions], depth = new Map();
+    const starts = this.places.filter(p => p.tokens).concat(all);
+    for (const s of starts) {
+      if (depth.has(s.id)) continue;
+      depth.set(s.id, this.place(s.id) ? 0 : 1);
+      const q = [s.id];
+      while (q.length) {
+        const u = q.shift();
+        for (const a of this.arcs) if (a.source === u && !depth.has(a.target)) { depth.set(a.target, depth.get(u) + 1); q.push(a.target); }
+      }
+    }
+    const rows = {};
+    for (const n of all) { const d = depth.get(n.id); rows[d] = (rows[d] || 0) + 1; n.x = 80 + d * 120; n.y = 80 + (rows[d] - 1) * 120; }
+    for (const a of this.arcs) if (!a.bend && depth.get(a.target) <= depth.get(a.source)) a.bend = 60;
+  }
+
+  /* ---- PNML (ISO/IEC 15909-2, réseaux Place/Transition) ---- */
+  toPNML() {
+    const tool = o => `<toolspecific tool="EditeurRdP" version="1.0">${Object.entries(o).map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join('')}</toolspecific>`;
+    const head = n => `<name><text>${esc(n.name)}</text></name><graphics><position x="${n.x}" y="${n.y}"/></graphics>`;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<pnml xmlns="http://www.pnml.org/version-2009/grammar/pnml">
+  <net id="net1" type="http://www.pnml.org/version-2009/grammar/ptnet">
+    <name><text>${esc(this.title)}</text></name>
+    <page id="page1">
+${this.places.map(p => `      <place id="${p.id}">${head(p)}<initialMarking><text>${p.tokens}</text></initialMarking>${tool({ label: p.label })}</place>`).join('\n')}
+${this.transitions.map(t => `      <transition id="${t.id}">${head(t)}${tool({ label: t.label, rot: t.rot ? 1 : 0 })}</transition>`).join('\n')}
+${this.arcs.map(a => `      <arc id="${a.id}" source="${a.source}" target="${a.target}"><inscription><text>${a.weight}</text></inscription>${tool({ bend: a.bend })}</arc>`).join('\n')}
+    </page>
+  </net>
+</pnml>`;
+  }
+  static fromPNML(text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Fichier PNML invalide : le XML est mal formé.');
+    const all = tag => [...doc.getElementsByTagNameNS('*', tag)];
+    const child = (e, tag) => e && [...e.children].find(c => c.localName === tag);
+    const txt = (e, tag) => { const c = child(e, tag); return (child(c, 'text') || child(c, 'value') || c)?.textContent.trim() || ''; };
+    const int = (s, d) => { const m = s.match(/\d+/); return m ? +m[0] : d; };       // accepte « 2 » et « Default,2 »
+    const tool = e => [...e.children].find(c => c.localName === 'toolspecific' && c.getAttribute('tool') === 'EditeurRdP');
+    if (!all('net').length) throw new Error('Fichier PNML invalide : aucun élément <net>.');
+    const node = e => {
+      const pos = child(child(e, 'graphics'), 'position');
+      const c = k => pos && pos.getAttribute(k) !== null ? pos.getAttribute(k) : NaN;
+      return { id: e.getAttribute('id'), name: txt(e, 'name') || e.getAttribute('id'), label: child(tool(e), 'label')?.textContent || '', x: c('x'), y: c('y') };
+    };
+    return PetriNet.fromJSON({
+      title: txt(all('net')[0], 'name') || 'Réseau PNML',
+      places: all('place').map(e => ({ ...node(e), tokens: int(txt(e, 'initialMarking'), 0) })),
+      transitions: all('transition').map(e => ({ ...node(e), rot: child(tool(e), 'rot')?.textContent === '1' })),
+      arcs: all('arc').map(e => ({ source: e.getAttribute('source'), target: e.getAttribute('target'), weight: int(txt(e, 'inscription'), 1), bend: child(tool(e), 'bend')?.textContent || 0 }))
+    });
+  }
+}
+
+/* ====================================================================
+ * 2. Simulator — jeu de jetons et historique des tirs
+ * ==================================================================== */
+class Simulator {
+  constructor(net) { this.random = false; this.load(net); }
+  load(net) { this.net = net; this.sync(); }
+  /** Recalcule les matrices et revient à M0 (après toute modification du réseau). */
+  sync() {
+    this.mat = this.net.matrices();
+    this.M = this.mat.M0.slice();
+    this.history = [];                    // {t: indice, before, after}
+  }
+  isEnabled(j, M = this.M) { return this.mat.pre.every((row, i) => M[i] >= row[j]); }
+  enabled() { return this.net.transitions.map((_, j) => j).filter(j => this.isEnabled(j)); }
+  /** Places qui empêchent le tir de Tj. */
+  missing(j) {
+    return this.net.places.map((p, i) => ({ name: p.name, have: this.M[i], need: this.mat.pre[i][j] })).filter(r => r.have < r.need);
+  }
+  /** Tir de Tj : M_k+1 = M_k + C·σ. Renvoie l'étape, ou null si Tj n'est pas franchissable. */
+  fire(j) {
+    if (!this.isEnabled(j)) return null;
+    const before = this.M;
+    this.M = before.map((v, i) => v + this.mat.C[i][j]);
+    const step = { t: j, before, after: this.M };
+    this.history.push(step);
+    return step;
+  }
+  /** Choix automatique : hasard, ou transition tirée il y a le plus longtemps (équité). */
+  choose() {
+    const e = this.enabled();
+    if (!e.length) return -1;
+    if (this.random) return e[Math.floor(Math.random() * e.length)];
+    const last = Array(this.mat.m).fill(-1);
+    this.history.forEach((h, k) => { last[h.t] = k; });
+    return e.reduce((a, b) => last[b] < last[a] ? b : a);
+  }
+  back() { const h = this.history.pop(); if (h) this.M = h.before; return h; }
+  reset() { this.M = this.mat.M0.slice(); this.history = []; }
+  /** Vecteur caractéristique σ̄ : nombre de tirs de chaque transition. */
+  counts() { const c = Array(this.mat.m).fill(0); for (const h of this.history) c[h.t]++; return c; }
+}
+
+/* ====================================================================
+ * 3. Analyzer — graphe des marquages, couverture (ω), propriétés, invariants
+ *    Règle : ne conclure « oui » ou « non » que si c'est démontré ;
+ *    sinon le verdict est « indéterminé ».
+ * ==================================================================== */
+class Analyzer {
+  static LIMIT = 3000;     // marquages explorés pour les calculs
+  static DISPLAY = 200;    // marquages affichés
+
+  constructor(net) {
+    this.P = net.places.map(p => p.name);
+    this.T = net.transitions.map(t => t.name);
+    this.core = net.matrices();
+  }
+
+  /* ---------- 3.1 Exploration ---------- */
+  static enabled(core, M, j) { for (let i = 0; i < core.n; i++) if (M[i] < core.pre[i][j]) return false; return true; }
+
+  /** Construit le graphe des marquages (omega=false) ou l'arbre de couverture
+   *  de Karp & Miller avec fusion des nœuds identiques (omega=true).
+   *  Si aucun ω n'apparaît et que la limite n'est pas atteinte, les deux coïncident. */
+  static explore(core, omega, limit) {
+    const nodes = [{ M: core.M0.slice(), parent: -1, via: -1, depth: 0 }], edges = [];
+    const index = new Map([[core.M0.join(), 0]]);
+    let truncated = false, witness = null, hasOmega = false;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = 0; j < core.m; j++) {
+        const M = nodes[i].M;
+        if (!Analyzer.enabled(core, M, j)) continue;
+        const N = M.map((v, p) => v + core.C[p][j]);
+        if (omega) {                                      // accélération : ancêtre A < N  ⇒  ω là où N > A
+          for (let again = true; again;) {
+            again = false;
+            for (let a = i; a >= 0; a = nodes[a].parent) {
+              const A = nodes[a].M;
+              if (!leq(A, N) || same(A, N)) continue;
+              if (!witness) witness = { from: A.slice(), to: N.slice(), seq: [...Analyzer.path(nodes, i, a), j], prefix: Analyzer.path(nodes, a, 0) };
+              for (let p = 0; p < core.n; p++) if (N[p] > A[p] && N[p] !== OMEGA) { N[p] = OMEGA; again = hasOmega = true; }
+            }
+          }
+        }
+        const key = N.join();
+        let k = index.get(key);
+        if (k === undefined) {
+          if (nodes.length >= limit) { truncated = true; continue; }
+          k = nodes.length; index.set(key, k);
+          nodes.push({ M: N, parent: i, via: j, depth: nodes[i].depth + 1 });
+        }
+        edges.push({ s: i, d: k, t: j });
+      }
+    }
+    return { nodes, edges, truncated, hasOmega, witness };
+  }
+  /** Séquence de transitions du nœud « to » (ancêtre) jusqu'au nœud « i ». */
+  static path(nodes, i, to = 0) { const s = []; while (i !== to && i > 0) { s.unshift(nodes[i].via); i = nodes[i].parent; } return s; }
+
+  /** Marque les nœuds depuis lesquels on peut atteindre l'un des nœuds « goals ». */
+  static canReach(g, goals) {
+    const rev = g.nodes.map(() => []);
+    for (const e of g.edges) rev[e.d].push(e.s);
+    const ok = g.nodes.map(() => false), stack = [...goals];
+    for (const x of stack) ok[x] = true;
+    while (stack.length) for (const s of rev[stack.pop()]) if (!ok[s]) { ok[s] = true; stack.push(s); }
+    return ok;
+  }
+  /** Composantes fortement connexes (Kosaraju, itératif). */
+  static scc(g) {
+    const n = g.nodes.length, out = Array.from({ length: n }, () => []), inc = Array.from({ length: n }, () => []);
+    for (const e of g.edges) { out[e.s].push(e.d); inc[e.d].push(e.s); }
+    const seen = Array(n).fill(false), order = [], comp = Array(n).fill(-1);
+    for (let r = 0; r < n; r++) {
+      if (seen[r]) continue;
+      seen[r] = true; const st = [[r, 0]];
+      while (st.length) {
+        const top = st[st.length - 1];
+        if (top[1] < out[top[0]].length) { const v = out[top[0]][top[1]++]; if (!seen[v]) { seen[v] = true; st.push([v, 0]); } }
+        else { order.push(top[0]); st.pop(); }
+      }
+    }
+    let c = 0;
+    for (const r of order.reverse()) {
+      if (comp[r] >= 0) continue;
+      comp[r] = c; const st = [r];
+      while (st.length) for (const v of inc[st.pop()]) if (comp[v] < 0) { comp[v] = c; st.push(v); }
+      c++;
+    }
+    return comp;
+  }
+
+  /* ---------- 3.2 Ensembles clos par le haut (réseaux non bornés) ---------- */
+  static minimal(L) { const r = []; for (const v of [...L].sort((a, b) => a.reduce((x, y) => x + y, 0) - b.reduce((x, y) => x + y, 0))) if (!r.some(b => leq(b, v))) r.push(v); return r; }
+  /** Marquages minimaux depuis lesquels on peut couvrir « target » (couverture arrière). */
+  static backwardCover(core, target, cap = 400) {
+    let B = [target];
+    const q = [target];
+    while (q.length) {
+      const b = q.shift();
+      if (!B.includes(b)) continue;
+      for (let j = 0; j < core.m; j++) {
+        const v = b.map((x, i) => core.pre[i][j] + Math.max(0, x - core.post[i][j]));
+        if (B.some(z => leq(z, v))) continue;
+        B = B.filter(z => !leq(v, z)); B.push(v); q.push(v);
+        if (B.length > cap) return null;
+      }
+    }
+    return B;
+  }
+  /** Vrai si M0 ∈ ↑B et si ↑B est stable par tout tir (argument de monotonie). */
+  static inductive(core, B) {
+    if (!B.some(b => leq(b, core.M0))) return false;
+    return B.every(b => { for (let j = 0; j < core.m; j++) { const v = b.map((x, i) => Math.max(x, core.pre[i][j]) + core.C[i][j]); if (!B.some(z => leq(z, v))) return false; } return true; });
+  }
+  /** Preuve de vivacité sans énumération : renvoie la base des marquages, ou null. */
+  static livenessProof(core) {
+    let L = null;
+    for (let j = 0; j < core.m; j++) {
+      const B = Analyzer.backwardCover(core, core.pre.map(r => r[j]));
+      if (!B) return null;
+      if (!L) { L = B; continue; }
+      if (L.length * B.length > 60000) return null;
+      const X = []; for (const a of L) for (const b of B) X.push(a.map((v, i) => Math.max(v, b[i])));
+      L = Analyzer.minimal(X);
+      if (L.length > 400) return null;
+    }
+    return L && Analyzer.inductive(core, L) ? L : null;
+  }
+
+  /* ---------- 3.3 Algèbre linéaire ---------- */
+  /** Semi-flots minimaux y ≥ 0 tels que yᵀ·A = 0 (algorithme de Farkas). */
+  static semiflows(A, cap = 2500) {
+    const n = A.length, m = n ? A[0].length : 0;
+    let rows = A.map((r, i) => [...r, ...Array.from({ length: n }, (_, k) => +(k === i))]);
+    const supp = r => { const s = []; for (let k = m; k < m + n; k++) if (r[k]) s.push(k); return s; };
+    const prune = L => { const S = L.map(r => new Set(supp(r))); return L.filter((_, a) => !L.some((__, b) => a !== b && (S[b].size < S[a].size || (S[b].size === S[a].size && b < a)) && [...S[b]].every(k => S[a].has(k)))); };
+    for (let j = 0; j < m; j++) {
+      const zero = rows.filter(r => !r[j]), pos = rows.filter(r => r[j] > 0), neg = rows.filter(r => r[j] < 0);
+      if (zero.length + pos.length * neg.length > cap) return { list: [], complete: false };
+      for (const a of pos) for (const b of neg) zero.push(reduceVec(a.map((v, k) => v * -b[j] + b[k] * a[j])));
+      rows = prune(zero);
+    }
+    return { list: rows.map(r => r.slice(m)), complete: true };
+  }
+  /** Base entière du noyau {x : A·x = 0} (Gauss-Jordan sans fractions). */
+  static nullspace(A, cols) {
+    const R = A.map(r => r.slice()), piv = [];
+    let r = 0;
+    for (let c = 0; c < cols && r < R.length; c++) {
+      const k = R.findIndex((row, i) => i >= r && row[c]);
+      if (k < 0) continue;
+      [R[r], R[k]] = [R[k], R[r]];
+      for (let i = 0; i < R.length; i++) if (i !== r && R[i][c]) { const a = R[i][c], p = R[r][c]; R[i] = reduceVec(R[i].map((v, q) => v * p - R[r][q] * a)); }
+      piv.push(c); r++;
+    }
+    const basis = [];
+    for (let f = 0; f < cols; f++) {
+      if (piv.includes(f)) continue;
+      const L = piv.reduce((l, c, i) => { const p = Math.abs(R[i][c]); return l / gcd(l, p) * p; }, 1);
+      const x = Array(cols).fill(0); x[f] = L;
+      piv.forEach((c, i) => { x[c] = -R[i][f] * L / R[i][c] || 0; });
+      let y = reduceVec(x);
+      if (y.find(v => v) < 0) y = y.map(v => -v || 0);
+      basis.push(y);
+    }
+    return basis;
+  }
+  static rank(rows, cols) { return rows.length ? cols - Analyzer.nullspace(rows, cols).length : 0; }
+
+  invariants() {
+    const { C, n, m, M0 } = this.core;
+    const Ct = Array.from({ length: m }, (_, j) => C.map(r => r[j]));
+    const build = (A, At, dim) => {                         // yᵀ·A = 0
+      const flows = Analyzer.semiflows(A), kernel = Analyzer.nullspace(At, dim), extra = [];
+      let base = flows.list.slice(), rk = Analyzer.rank(base, dim);
+      for (const k of kernel) { const r = Analyzer.rank([...base, k], dim); if (r > rk) { base.push(k); rk = r; extra.push(k); } }
+      return { flows: flows.list, complete: flows.complete, dim: kernel.length, extra };
+    };
+    const P = build(C, Ct, n), T = build(Ct, C, m);
+    P.flows = P.flows.map(f => ({ f, K: f.reduce((s, v, i) => s + v * M0[i], 0) }));
+    P.extra = P.extra.map(f => ({ f, K: f.reduce((s, v, i) => s + v * M0[i], 0) }));
+    T.flows = T.flows.map(x => ({ x, seq: this.realize(x) }));
+    /* borne structurelle : f_p·M(p) ≤ fᵀ·M0  ⇒  M(p) ≤ ⌊K / f_p⌋ */
+    const bounds = this.P.map((_, p) => {
+      let best = null;
+      P.flows.forEach(({ f, K }, k) => { if (f[p]) { const b = Math.floor(K / f[p]); if (!best || b < best.b) best = { b, k }; } });
+      return best;
+    });
+    return { P, T, bounds, covered: n > 0 && bounds.every(Boolean) };
+  }
+  /** Cherche un ordre de tir réalisable depuis M0 pour un T-invariant x. */
+  realize(x) {
+    if (x.reduce((a, b) => a + b, 0) > 60) return null;
+    let budget = 4000; const seen = new Set(), seq = [];
+    const go = (M, rest) => {
+      if (rest.every(v => !v)) return true;
+      const key = rest.join(); if (seen.has(key) || --budget < 0) return false; seen.add(key);
+      for (let j = 0; j < rest.length; j++) {
+        if (!rest[j] || !Analyzer.enabled(this.core, M, j)) continue;
+        seq.push(j); rest[j]--;
+        if (go(M.map((v, p) => v + this.core.C[p][j]), rest)) return true;
+        seq.pop(); rest[j]++;
+      }
+      return false;
+    };
+    return go(this.core.M0, x.slice()) ? seq : null;
+  }
+
+  /* ---------- 3.4 Synthèse ---------- */
+  run() {
+    const { core } = this;
+    this.inv = this.invariants();
+    this.cover = Analyzer.explore(core, true, Analyzer.LIMIT);
+    const exact = !this.cover.hasOmega && !this.cover.truncated;     // couverture = graphe complet
+    this.reach = exact ? this.cover : Analyzer.explore(core, false, Analyzer.DISPLAY);
+    this.exact = exact;
+    this.unbounded = this.cover.hasOmega;
+    this.bounded = exact || (!this.unbounded && this.inv.covered);
+    this.bounds = this.P.map((_, p) => exact || this.unbounded
+      ? this.cover.nodes.reduce((b, n) => Math.max(b, n.M[p]), 0)
+      : this.inv.bounds[p] ? this.inv.bounds[p].b : null);
+    this.live = this.liveness();
+    this.dead = this.deadlock();
+    this.rev = this.reversibility();
+    this.conf = this.conflicts();
+    return this;
+  }
+
+  /** Niveaux : L0 morte, L1 tirable au moins une fois, L3 tirable infiniment souvent, L4 vivante. */
+  liveness() {
+    const { core } = this;
+    if (!core.m) return { verdict: null, levels: [], why: 'vide' };
+    let g = this.cover, exact = this.exact, c = core, reduced = [];
+    if (!exact) {      // une place sans transition de sortie ne bloque jamais rien : on peut l'ignorer
+      const keep = core.pre.map((r, i) => r.some(Boolean) ? i : -1).filter(i => i >= 0);
+      if (keep.length < core.n) {
+        const pick = A => keep.map(i => A[i]);
+        const c2 = { pre: pick(core.pre), post: pick(core.post), C: pick(core.C), M0: pick(core.M0), n: keep.length, m: core.m };
+        const g2 = Analyzer.explore(c2, true, Analyzer.LIMIT);
+        if (!g2.hasOmega && !g2.truncated) { g = g2; exact = true; c = c2; reduced = this.P.filter((_, i) => !keep.includes(i)); }
+      }
+    }
+    this.liveGraph = { g, exact, c, reduced };
+    const proof = exact ? null : Analyzer.livenessProof(c);
+    const comp = exact ? Analyzer.scc(g) : null, repeat = exact ? null : this.repeatable(c, g);
+    const levels = [];
+    for (let j = 0; j < core.m; j++) {
+      const src = g.edges.filter(e => e.t === j).map(e => e.s);
+      if (proof) { levels.push({ level: 'L4' }); continue; }
+      if (!src.length) { levels.push(g.truncated ? { level: '?' } : { level: 'L0' }); continue; }
+      const loops = exact ? g.edges.some(e => e.t === j && comp[e.s] === comp[e.d]) : repeat.has(j);
+      const ok = Analyzer.canReach(g, src), lost = ok.indexOf(false);
+      if (exact) levels.push(lost < 0 ? { level: 'L4' } : { level: loops ? 'L3' : 'L1', lost });
+      else if (lost >= 0 && !g.truncated) levels.push({ level: loops ? 'L3' : 'L1+', lost });
+      else levels.push({ level: loops ? 'L3+' : 'L1+' });
+    }
+    const refuted = levels.some(l => l.level === 'L0' || l.lost !== undefined);
+    const verdict = levels.every(l => l.level === 'L4') ? true : refuted ? false : undefined;
+    return { verdict, levels, proof, exact, reduced };
+  }
+  /** Transitions appartenant à un cycle à effet ≥ 0, donc répétable à l'infini. */
+  repeatable(core, g) {
+    const res = new Set(), omegas = M => M.filter(v => v === OMEGA).length;
+    for (const e of g.edges.slice(0, 800)) {
+      const M = g.nodes[e.s].M, w = omegas(M);
+      const N = M.map((v, p) => v + core.C[p][e.t]), delta = Array(core.n).fill(0), seq = [];
+      for (let a = e.s, via = e.t; a >= 0 && omegas(g.nodes[a].M) === w; via = g.nodes[a].via, a = g.nodes[a].parent) {
+        seq.push(via); for (let p = 0; p < core.n; p++) delta[p] += core.C[p][via];
+        if (leq(g.nodes[a].M, N) && delta.every(d => d >= 0)) seq.forEach(t => res.add(t));
+      }
+    }
+    return res;
+  }
+
+  deadlock() {
+    const { core } = this;
+    const lg = this.liveGraph;
+    const find = (g, c) => { const i = g.nodes.findIndex(n => { for (let j = 0; j < c.m; j++) if (Analyzer.enabled(c, n.M, j)) return false; return true; }); return i < 0 ? null : { M: g.nodes[i].M, seq: Analyzer.path(g.nodes, i) }; };
+    if (!core.m) return { verdict: null };
+    const hit = find(this.reach, core) || find(this.cover, core);
+    if (hit) return { verdict: true, ...hit, symbolic: hit.M.includes(OMEGA) };
+    if (this.exact || lg?.exact) return { verdict: false, why: 'graphe' };
+    if (this.live.verdict === true) return { verdict: false, why: 'vivant' };
+    const basis = Analyzer.minimal(Array.from({ length: core.m }, (_, j) => core.pre.map(r => r[j])));
+    if (Analyzer.inductive(core, basis)) return { verdict: false, why: 'stable' };
+    return { verdict: undefined };
+  }
+
+  reversibility() {
+    const { core } = this;
+    if (!core.m) return { verdict: null };
+    if (this.exact) {
+      const lost = Analyzer.canReach(this.cover, [0]).indexOf(false);
+      return lost < 0 ? { verdict: true, why: 'graphe' } : { verdict: false, why: 'graphe', M: this.cover.nodes[lost].M, seq: Analyzer.path(this.cover.nodes, lost) };
+    }
+    /* Revenir à M0 après avoir tiré Tj impose C·x = 0 avec x(Tj) ≥ 1 */
+    const fired = [...new Set(this.reach.edges.map(e => e.t))].sort((a, b) => a - b);
+    if (this.inv.T.complete) {
+      const t = fired.find(j => !this.inv.T.flows.some(k => k.x[j]));
+      if (t !== undefined) return { verdict: false, why: 'tinv', t };
+    }
+    if (!this.cover.truncated) {
+      const goals = this.cover.nodes.map((n, i) => leq(core.M0, n.M) ? i : -1).filter(i => i >= 0);
+      const lost = Analyzer.canReach(this.cover, goals).indexOf(false);
+      if (lost >= 0) return { verdict: false, why: 'cover', M: this.cover.nodes[lost].M };
+    }
+    /* Chaque tir est annulable à partir des seuls jetons produits ⇒ réversible (monotonie) */
+    const undoable = j => {
+      const goal = core.pre.map(r => r[j]).join();
+      const g = Analyzer.explore({ ...core, M0: core.post.map(r => r[j]) }, false, 300);
+      return g.nodes.some(n => n.M.join() === goal);
+    };
+    if (Array.from({ length: core.m }, (_, j) => j).every(undoable)) return { verdict: true, why: 'annulable' };
+    return { verdict: undefined };
+  }
+
+  conflicts() {
+    const { core } = this, list = [];
+    for (let a = 0; a < core.m; a++) for (let b = a + 1; b < core.m; b++) {
+      const shared = []; for (let p = 0; p < core.n; p++) if (core.pre[p][a] && core.pre[p][b]) shared.push(p);
+      if (!shared.length) continue;
+      const clash = n => Analyzer.enabled(core, n.M, a) && Analyzer.enabled(core, n.M, b) && shared.some(p => n.M[p] < core.pre[p][a] + core.pre[p][b]);
+      const w = this.reach.nodes.find(clash) || this.cover.nodes.find(clash);
+      list.push({ a, b, shared, M: w ? w.M : null });
+    }
+    return { list, sure: this.exact, verdict: list.some(c => c.M) ? true : !list.length || this.exact ? false : undefined };
+  }
+}
+
+/* ====================================================================
+ * 4. EXAMPLES — réseaux intégrés
+ *    p : [x, y, jetons, libellé]   t : [x, y, libellé, horizontal]
+ *    a : "P1>T1", "T2>P1*2" (poids 2), "T2>P1~80" (courbure)
+ * ==================================================================== */
+const Examples = {
+  build(title, note, p, t, a) {
+    const net = new PetriNet(); net.title = title; net.note = note;
+    const by = {};
+    p.forEach(([x, y, tokens, label]) => { const n = net.addPlace(x, y, { tokens, label }); by[n.name] = n.id; });
+    t.forEach(([x, y, label, rot]) => { const n = net.addTransition(x, y, { label, rot }); by[n.name] = n.id; });
+    for (const s of a.trim().split(/\s+/)) {
+      const m = s.match(/^(\w+)>(\w+)(?:\*(\d+))?(?:~(-?\d+))?$/);
+      net.addArc(by[m[1]], by[m[2]], +(m[3] || 1), +(m[4] || 0));
+    }
+    return net;
+  },
+  philosophers(n, atomic) {
+    const p = [], t = [], a = [], R = n === 2 ? 1 : 1.1;
+    const at = (deg, r, k) => { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180); return [Math.round((c * r - s * k) * R / 10) * 10 + 450, Math.round((s * r + c * k) * R / 10) * 10 + 420]; };
+    const step = 360 / n, base = n === 2 ? 180 : -90, per = atomic ? 2 : 3;
+    for (let i = 0; i < n; i++) {
+      const d = base + i * step, N = i + 1;
+      if (atomic) {
+        p.push([...at(d, 330, 0), 1, `Philo ${N} pense`], [...at(d, 130, 0), 0, `Philo ${N} mange`]);
+        t.push([...at(d, 230, -60), `Prend les 2 (${N})`, true], [...at(d, 230, 60), `Repose (${N})`, true]);
+      } else {
+        p.push([...at(d, 400, 0), 1, `Philo ${N} pense`], [...at(d, 215, -80), 0, `Attend droite (${N})`], [...at(d, 215, 80), 0, `Philo ${N} mange`]);
+        t.push([...at(d, 320, -90), `Prend gauche (${N})`], [...at(d, 130, 0), `Prend droite (${N})`], [...at(d, 320, 90), `Repose (${N})`]);
+      }
+    }
+    for (let i = 0; i < n; i++) p.push([...at(base + (i - .5) * step, atomic ? 200 : 170, 0), 1, `Fourchette ${i + 1}`]);
+    const F = i => 'P' + (n * per + 1 + (i % n));
+    for (let i = 0; i < n; i++) {
+      const q = k => 'P' + (per * i + k), u = k => 'T' + (per * i + k), L = F(i), D = F(i + 1);
+      if (atomic) a.push(`${q(1)}>${u(1)}`, `${L}>${u(1)}`, `${D}>${u(1)}`, `${u(1)}>${q(2)}`, `${q(2)}>${u(2)}`, `${u(2)}>${q(1)}`, `${u(2)}>${L}`, `${u(2)}>${D}`);
+      else a.push(`${q(1)}>${u(1)}`, `${L}>${u(1)}`, `${u(1)}>${q(2)}`, `${q(2)}>${u(2)}`, `${D}>${u(2)}`, `${u(2)}>${q(3)}`, `${q(3)}>${u(3)}`, `${u(3)}>${q(1)}`, `${u(3)}>${L}`, `${u(3)}>${D}`);
+    }
+    return Examples.build(`${n} philosophes${atomic ? ' : prise simultanée' : ' : prise en deux temps'}`,
+      atomic ? 'Chaque philosophe prend ses deux fourchettes en un seul tir. Résultat attendu : sauf, vivant, réversible, sans blocage.'
+        : `Chaque philosophe prend la fourchette de gauche, puis celle de droite. Résultat attendu : sauf, mais non vivant. Si tous prennent leur fourchette gauche (${Array.from({ length: n }, (_, i) => 'T' + (3 * i + 1)).join(', ')}), le réseau se bloque.`, p, t, a.join(' '));
+  },
+  list: [
+    ['Exemple 1 du cours : réseau bouclé', () => Examples.build('Exemple 1 : réseau bouclé',
+      'Fork/Join avec un arc de retour de poids 2. M0 = [1, 0, 0]ᵀ. Tirez T1 puis T2 : on doit trouver M1 = [0, 1, 1]ᵀ puis M2 = [2, 0, 0]ᵀ. Résultat attendu : non borné, vivant, non réversible.',
+      [[120, 220, 1, 'Entrée / Stock'], [420, 110, 0, 'Branche A'], [420, 310, 0, 'Branche B']],
+      [[270, 220, 'Fork'], [570, 220, 'Join']],
+      'P1>T1 T1>P2 T1>P3 P2>T2 P3>T2 T2>P1*2~420')],
+    ['TD : cellule robotisée', () => Examples.build('TD : cellule robotisée',
+      'Deux machines M1 et M2 se partagent un robot unique P5. M0 = [1, 0, 1, 0, 1]ᵀ. À observer : le conflit T1 / T3 et l’invariant M(P2) + M(P4) + M(P5) = 1, qui prouve l’exclusion mutuelle.',
+      [[120, 150, 1, 'M1 libre'], [560, 150, 0, 'M1 active'], [120, 430, 1, 'M2 libre'], [560, 430, 0, 'M2 active'], [410, 290, 1, 'Robot disponible']],
+      [[320, 150, 'Début M1'], [740, 150, 'Fin M1'], [320, 430, 'Début M2'], [740, 430, 'Fin M2']],
+      'P1>T1 P5>T1 T1>P2 P2>T2 T2>P1~-200 T2>P5 P3>T3 P5>T3 T3>P4 P4>T4 T4>P3~200 T4>P5')],
+    ['Producteur / Consommateur (buffer borné)', () => Examples.build('Producteur / Consommateur',
+      'Buffer de capacité 3 : P3 compte les cases libres, P4 les cases pleines. Résultat attendu : borné, vivant, réversible, avec M(P3) + M(P4) = 3.',
+      [[120, 130, 1, 'Prêt à produire'], [120, 390, 0, 'Pièce produite'], [420, 130, 3, 'Cases libres'], [420, 390, 0, 'Cases pleines'], [720, 130, 1, 'Prêt à retirer'], [720, 390, 0, 'Pièce retirée']],
+      [[60, 260, 'Produire', true], [250, 260, 'Déposer', true], [590, 260, 'Retirer', true], [780, 260, 'Consommer', true]],
+      'P1>T1 T1>P2 P2>T2 P3>T2 T2>P1 T2>P4 P4>T3 P5>T3 T3>P3 T3>P6 P6>T4 T4>P5')],
+    ['Exclusion mutuelle (section critique)', () => Examples.build('Exclusion mutuelle',
+      'Deux processus se disputent une section critique protégée par le jeton de P7. Résultat attendu : sauf, vivant, réversible, avec M(P3) + M(P6) + M(P7) = 1.',
+      [[150, 90, 1, 'Processus 1 au repos'], [150, 290, 0, 'Attente 1'], [150, 490, 0, 'Section critique 1'], [650, 90, 1, 'Processus 2 au repos'], [650, 290, 0, 'Attente 2'], [650, 490, 0, 'Section critique 2'], [400, 390, 1, 'Mutex']],
+      [[150, 190, 'Demande 1', true], [150, 390, 'Entrée 1', true], [150, 590, 'Sortie 1', true], [650, 190, 'Demande 2', true], [650, 390, 'Entrée 2', true], [650, 590, 'Sortie 2', true]],
+      'P1>T1 T1>P2 P2>T2 P7>T2 T2>P3 P3>T3 T3>P1~200 T3>P7 P4>T4 T4>P5 P5>T5 P7>T5 T5>P6 P6>T6 T6>P4~-200 T6>P7')],
+    ['2 philosophes (avec blocage)', () => Examples.philosophers(2)],
+    ['3 philosophes (avec blocage)', () => Examples.philosophers(3)],
+    ['3 philosophes (sans blocage)', () => Examples.philosophers(3, true)],
+    ['Feu tricolore', () => Examples.build('Feu tricolore',
+      'Cycle Vert → Orange → Rouge avec un seul jeton. Résultat attendu : sauf, vivant, réversible, avec M(P1) + M(P2) + M(P3) = 1.',
+      [[160, 120, 1, 'Vert'], [480, 120, 0, 'Orange'], [320, 360, 0, 'Rouge']],
+      [[320, 120, 'Fin du vert'], [420, 260, 'Fin de l’orange', true], [220, 260, 'Fin du rouge', true]],
+      'P1>T1 T1>P2 P2>T2 T2>P3 P3>T3 T3>P1')]
+  ]
+};
+
+/* ====================================================================
+ * 5. Renderer — dessin SVG du réseau, vue (zoom/déplacement), animation
+ *    Les couleurs sont écrites en attributs : l'export SVG/PNG est autonome.
+ * ==================================================================== */
+class Renderer {
+  static R = 26; static HW = 7; static HH = 28;      // rayon des places, demi-dimensions des barres
+  static PALETTES = {
+    light: { bg: '#f8fafc', dot: '#cfd8e2', ink: '#17202c', mute: '#5a6878', place: '#1b365d', fill: '#ffffff', bar: '#1b365d', token: '#0d1117', pre: '#c0392b', post: '#1e8449', fire: '#17b257', halo: '#b9efcf', sel: '#1f5fa8' },
+    dark: { bg: '#0e141c', dot: '#263444', ink: '#e7edf4', mute: '#9cacbd', place: '#a9c8ec', fill: '#17202b', bar: '#a9c8ec', token: '#f3f6fa', pre: '#ff8f82', post: '#6fd896', fire: '#2fd274', halo: '#17512f', sel: '#7db4f2' }
+  };
+  constructor(svg) {
+    this.svg = svg; this.view = { x: 0, y: 0, k: 1 }; this.anim = null; this.shown = null;
+    svg.innerHTML = '<rect id="bgrect" width="100%" height="100%"/><g id="world"></g><g id="over"></g>';
+    this.world = svg.querySelector('#world'); this.over = svg.querySelector('#over');
+  }
+
+  /* ---- géométrie ---- */
+  static edge(node, isPlace, dx, dy, gap = 2) {
+    const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    let r = Renderer.R;
+    if (!isPlace) {
+      const [w, h] = node.rot ? [Renderer.HH, Renderer.HW] : [Renderer.HW, Renderer.HH];
+      r = Math.min(dx ? w / Math.abs(dx) : 1e9, dy ? h / Math.abs(dy) : 1e9);
+    }
+    return [node.x + dx * (r + gap), node.y + dy * (r + gap)];
+  }
+  /** Courbe quadratique : s → e, point de contrôle c, milieu m, pointe orientée u. */
+  static arcGeometry(net, a) {
+    const S = net.node(a.source), E = net.node(a.target);
+    const dx = E.x - S.x, dy = E.y - S.y, l = Math.hypot(dx, dy) || 1;
+    const c = [(S.x + E.x) / 2 + dy / l * a.bend, (S.y + E.y) / 2 - dx / l * a.bend];
+    const s = Renderer.edge(S, !!net.place(S.id), c[0] - S.x, c[1] - S.y);
+    const tip = Renderer.edge(E, !!net.place(E.id), c[0] - E.x, c[1] - E.y);
+    const ul = Math.hypot(tip[0] - c[0], tip[1] - c[1]) || 1, u = [(tip[0] - c[0]) / ul, (tip[1] - c[1]) / ul];
+    const e = [tip[0] - u[0] * 10, tip[1] - u[1] * 10];
+    const m = [(s[0] + 2 * c[0] + e[0]) / 4, (s[1] + 2 * c[1] + e[1]) / 4];
+    return { s, c, e, tip, u, m, d: `M${s} Q${c} ${e}` };
+  }
+
+  /** Produit le balisage SVG du réseau (utilisé à l'écran et à l'export). */
+  static markup(net, o) {
+    const c = o.palette, M = o.marking, out = [], f = v => Math.round(v * 10) / 10;
+    const halo = `paint-order="stroke" stroke="${c.bg}" stroke-width="4" stroke-linejoin="round"`;
+    for (const a of net.arcs) {
+      const g = Renderer.arcGeometry(net, a), pre = !!net.place(a.source), col = pre ? c.pre : c.post, on = o.selected === a.id;
+      const [tx, ty] = g.tip, [ux, uy] = g.u, w = String(a.weight);
+      out.push(`<g data-id="${a.id}" data-kind="arc"><title>${esc(net.node(a.source).name)} → ${esc(net.node(a.target).name)}, poids ${a.weight} (${pre ? 'Pré' : 'Post'})</title>`
+        + `<path d="${g.d}" fill="none" stroke="${on ? c.sel : '#000'}" stroke-opacity="${on ? .25 : 0}" stroke-width="14"/>`
+        + `<path data-path="${a.id}" d="${g.d}" fill="none" stroke="${col}" stroke-width="2"/>`
+        + `<path d="M${f(tx)} ${f(ty)}L${f(tx - ux * 12 - uy * 5)} ${f(ty - uy * 12 + ux * 5)}L${f(tx - ux * 12 + uy * 5)} ${f(ty - uy * 12 - ux * 5)}Z" fill="${col}"/>`
+        + (a.weight > 1 ? `<rect x="${f(g.m[0] - 7 - w.length * 4)}" y="${f(g.m[1] - 11)}" width="${14 + w.length * 8}" height="22" rx="6" fill="${c.fill}" stroke="${col}" stroke-width="1.5"/><text x="${f(g.m[0])}" y="${f(g.m[1] + 5)}" text-anchor="middle" font-size="14" font-weight="700" fill="${col}">${w}</text>` : '')
+        + (on ? `<circle data-handle="${a.id}" cx="${f(g.m[0])}" cy="${f(g.m[1] + (a.weight > 1 ? 20 : 0))}" r="6" fill="${c.fill}" stroke="${c.sel}" stroke-width="2.5"><title>Glisser pour courber l’arc</title></circle>` : '')
+        + '</g>');
+    }
+    const spots = { 1: [[0, 0]], 2: [[-7, 0], [7, 0]], 3: [[0, -8], [-8, 6], [8, 6]], 4: [[-7, -7], [7, -7], [-7, 7], [7, 7]], 5: [[-9, -9], [9, -9], [0, 0], [-9, 9], [9, 9]] };
+    net.places.forEach((p, i) => {
+      const k = M[i], on = o.selected === p.id;
+      out.push(`<g data-id="${p.id}" data-kind="place" transform="translate(${p.x} ${p.y})"><title>${esc(p.name)}${p.label ? ' : ' + esc(p.label) : ''}, ${k} jeton(s)</title>`
+        + (on ? `<circle r="33" fill="none" stroke="${c.sel}" stroke-width="2" stroke-dasharray="5 4"/>` : '')
+        + `<circle r="${Renderer.R}" fill="${c.fill}" stroke="${c.place}" stroke-width="2.5"/>`
+        + (k > 5 ? `<text y="7" text-anchor="middle" font-size="${k > 999 ? 15 : 20}" font-weight="700" fill="${c.token}">${k}</text>` : (spots[k] || []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="${c.token}"/>`).join(''))
+        + `<text y="43" text-anchor="middle" font-size="14" font-weight="600" fill="${c.ink}" ${halo} data-name="1">${esc(p.name)}</text>`
+        + (p.label ? `<text y="-34" text-anchor="middle" font-size="12.5" fill="${c.mute}" ${halo}>${esc(p.label)}</text>` : '') + '</g>');
+    });
+    net.transitions.forEach((t, j) => {
+      const on = o.selected === t.id, en = o.enabled && o.enabled.has(j), [w, h] = t.rot ? [Renderer.HH, Renderer.HW] : [Renderer.HW, Renderer.HH];
+      const side = t.rot ? [w + 9, t.label ? -3 : 5, 'start'] : [0, h + 18, 'middle'], lab = t.rot ? [w + 9, 13, 'start'] : [0, -h - 9, 'middle'];
+      out.push(`<g data-id="${t.id}" data-kind="transition" data-fire="${en ? 1 : 0}" transform="translate(${t.x} ${t.y})"><title>${esc(t.name)}${t.label ? ' : ' + esc(t.label) : ''}${o.enabled ? en ? ', franchissable : cliquer pour tirer' : ', non franchissable' : ''}</title>`
+        + (on ? `<rect x="${-w - 11}" y="${-h - 11}" width="${2 * w + 22}" height="${2 * h + 22}" rx="9" fill="none" stroke="${c.sel}" stroke-width="2" stroke-dasharray="5 4"/>` : '')
+        + `<rect x="${-w - 7}" y="${-h - 7}" width="${2 * w + 14}" height="${2 * h + 14}" rx="7" fill="${en ? c.halo : c.bg}" fill-opacity="${en ? 1 : 0}"/>`
+        + `<rect x="${-w}" y="${-h}" width="${2 * w}" height="${2 * h}" rx="2" fill="${en ? c.fire : c.bar}"/>`
+        + `<text x="${side[0]}" y="${side[1]}" text-anchor="${side[2]}" font-size="14" font-weight="600" fill="${c.ink}" ${halo} data-name="1">${esc(t.name)}</text>`
+        + (t.label ? `<text x="${lab[0]}" y="${lab[1]}" text-anchor="${lab[2]}" font-size="12.5" fill="${c.mute}" ${halo}>${esc(t.label)}</text>` : '') + '</g>');
+    });
+    return out.join('');
+  }
+
+  render(net, sim, selected, theme) {
+    this.net = net; this.palette = Renderer.PALETTES[theme];
+    const { x, y, k } = this.view, c = this.palette, step = 20 * k * (k < .5 ? 5 : 1);
+    let defs = this.svg.querySelector('#grid');
+    if (!defs) { this.svg.insertAdjacentHTML('afterbegin', '<pattern id="grid" patternUnits="userSpaceOnUse"><rect id="gb" width="999" height="999"/><circle id="gd" cx="1" cy="1" r="1"/></pattern>'); defs = this.svg.querySelector('#grid'); this.svg.querySelector('#bgrect').setAttribute('fill', 'url(#grid)'); }
+    defs.setAttribute('width', step); defs.setAttribute('height', step); defs.setAttribute('patternTransform', `translate(${x} ${y})`);
+    this.svg.querySelector('#gb').setAttribute('fill', c.bg); this.svg.querySelector('#gd').setAttribute('fill', c.dot);
+    this.world.setAttribute('transform', `translate(${x} ${y}) scale(${k})`); this.over.setAttribute('transform', `translate(${x} ${y}) scale(${k})`);
+    this.world.innerHTML = Renderer.markup(net, { palette: c, marking: this.shown || sim.M, enabled: new Set(sim.enabled()), selected });
+  }
+
+  /* ---- vue ---- */
+  toWorld(e) { const r = this.svg.getBoundingClientRect(); return [(e.clientX - r.left - this.view.x) / this.view.k, (e.clientY - r.top - this.view.y) / this.view.k]; }
+  zoomAt(f, cx, cy) {
+    const v = this.view, k = clamp(v.k * f, .15, 4);
+    v.x = cx - (cx - v.x) * k / v.k; v.y = cy - (cy - v.y) * k / v.k; v.k = k;
+  }
+  /** Boîte englobante du dessin, arcs courbes et libellés compris. */
+  static bounds(net) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    const add = (x, y, w, h) => { b[0] = Math.min(b[0], x - w); b[1] = Math.min(b[1], y - h); b[2] = Math.max(b[2], x + w); b[3] = Math.max(b[3], y + h); };
+    for (const p of net.places) add(p.x, p.y, Math.max(34, p.label.length * 3.6), 52);
+    for (const t of net.transitions) t.rot ? add(t.x + 30, t.y, Math.max(60, t.label.length * 4 + 38), 20) : add(t.x, t.y, Math.max(20, t.label.length * 3.6), 52);
+    for (const a of net.arcs) { const g = Renderer.arcGeometry(net, a); add(g.m[0], g.m[1], 16, 16); }
+    return b[0] === Infinity ? [0, 0, 600, 400] : b;
+  }
+  fit(net, top = 0) {
+    const [x0, y0, x1, y1] = Renderer.bounds(net), W = this.svg.clientWidth || 800, H = (this.svg.clientHeight || 500) - top;
+    const k = clamp(Math.min((W - 40) / (x1 - x0), (H - 40) / (y1 - y0)), .2, 1.4);
+    this.view = { k, x: (W - (x0 + x1) * k) / 2, y: top + (H - (y0 + y1) * k) / 2 };
+  }
+
+  /* ---- animation des jetons : entrées → Tj, puis Tj → sorties ---- */
+  stop() { if (this.anim) cancelAnimationFrame(this.anim); this.anim = null; this.shown = null; this.over.innerHTML = ''; }
+  animate(sim, step, duration, redraw) {
+    this.stop();
+    if (duration < 60 || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    const tid = this.net.transitions[step.t].id, r = 6 / Math.max(this.view.k, .5);
+    const arcs = dir => this.net.arcs.filter(a => a[dir] === tid);
+    const phase = [arcs('target'), arcs('source')], half = [step.before.map((v, i) => v - sim.mat.pre[i][step.t]), null];
+    let t0 = null, cur = -1;
+    const tick = now => {
+      t0 ??= now;
+      const q = (now - t0) / duration * 2, ph = Math.floor(q);
+      if (ph > 1) { this.stop(); redraw(); return; }
+      if (ph !== cur) { cur = ph; this.shown = half[0]; redraw(); }
+      const u = q - ph; let s = '';
+      for (const a of phase[ph]) {
+        const path = this.world.querySelector(`[data-path="${a.id}"]`); if (!path) continue;
+        const L = path.getTotalLength(), n = Math.min(a.weight, 5);
+        for (let i = 0; i < n; i++) { const pt = path.getPointAtLength(clamp(u * (1 + .12 * n) - i * .12, 0, 1) * L); s += `<circle cx="${pt.x}" cy="${pt.y}" r="${r}" fill="${this.palette.token}" stroke="${this.palette.bg}" stroke-width="1.5"/>`; }
+      }
+      this.over.innerHTML = s;
+      this.anim = requestAnimationFrame(tick);
+    };
+    this.shown = half[0]; this.anim = requestAnimationFrame(tick);
+  }
+
+  /** SVG autonome pour l'export (toujours en palette claire). */
+  static exportSVG(net, M) {
+    const [x0, y0, x1, y1] = Renderer.bounds(net), p = 30, w = Math.ceil(x1 - x0 + 2 * p), h = Math.ceil(y1 - y0 + 2 * p), palette = { ...Renderer.PALETTES.light, bg: '#ffffff' };
+    return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x0 - p} ${y0 - p} ${w} ${h}" font-family="Segoe UI, Helvetica, Arial, sans-serif"><rect x="${x0 - p}" y="${y0 - p}" width="${w}" height="${h}" fill="#fff"/>${Renderer.markup(net, { palette, marking: M })}</svg>` };
+  }
+}
+
+/* ====================================================================
+ * 6. GraphView — dessin en couches du graphe des marquages
+ * ==================================================================== */
+class GraphView {
+  constructor() { this.view = null; this.g = null; }
+  setGraph(g, T, limit) {
+    this.g = g; this.view = null;
+    const N = Math.min(g.nodes.length, limit), layers = [];
+    this.nodes = g.nodes.slice(0, N).map((n, i) => ({ i, M: n.M, text: '(' + n.M.map(num).join(',') + ')', dead: true }));
+    const groups = new Map();
+    for (const e of g.edges) {
+      if (e.s < N) this.nodes[e.s].dead = false;
+      if (e.s >= N || e.d >= N) continue;
+      const k = e.s + '>' + e.d; if (!groups.has(k)) groups.set(k, { s: e.s, d: e.d, t: [] }); groups.get(k).t.push(T[e.t]);
+    }
+    if (g.truncated) this.nodes.forEach(n => { n.dead = false; });
+    this.edges = [...groups.values()];
+    g.nodes.slice(0, N).forEach((n, i) => (layers[n.depth] ||= []).push(this.nodes[i]));
+    const near = this.nodes.map(() => []);
+    for (const e of this.edges) { near[e.s].push(e.d); near[e.d].push(e.s); }
+    const w = n => Math.max(64, n.text.length * 7.6 + 18), gap = 46;
+    const place = L => { const W = L.reduce((s, n) => s + w(n) + gap, -gap); let x = -W / 2; for (const n of L) { n.w = w(n); n.x = x + n.w / 2; x += n.w + gap; } };
+    layers.forEach((L, d) => { L.forEach(n => { n.y = d * 104; n.d = d; }); place(L); });
+    for (let it = 0; it < 6; it++) layers.forEach(L => { L.forEach(n => { const c = near[n.i]; n.b = c.length ? c.reduce((s, k) => s + this.nodes[k].x, 0) / c.length : n.x; }); L.sort((a, b) => a.b - b.b); place(L); });
+  }
+  fit(svg) {
+    const W = svg.clientWidth || 400, H = svg.clientHeight || 340; let x0 = 0, x1 = 0, y1 = 0;
+    for (const n of this.nodes) { x0 = Math.min(x0, n.x - n.w / 2 - 80); x1 = Math.max(x1, n.x + n.w / 2 + 80); y1 = Math.max(y1, n.y); }
+    const full = Math.min(W / (x1 - x0), H / (y1 + 80)), k = clamp(full, .45, 1.15);
+    this.view = { k, x: full < .45 ? W / 2 : W / 2 - (x0 + x1) / 2 * k, y: full < .45 ? 34 : Math.max(34, (H - y1 * k) / 2) };
+  }
+  draw(svg, theme, current) {
+    if (!this.view) this.fit(svg);
+    const c = Renderer.PALETTES[theme], key = current.join(), H = 19, o = [], halo = `paint-order="stroke" stroke="${c.bg}" stroke-width="5" stroke-linejoin="round"`;
+    const { x, y, k } = this.view, f = v => Math.round(v);
+    o.push(`<rect width="100%" height="100%" fill="${c.bg}"/><g transform="translate(${x} ${y}) scale(${k})"><defs><marker id="ga" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${c.mute}"/></marker></defs>`);
+    const labels = [];
+    for (const e of this.edges) {
+      const a = this.nodes[e.s], b = this.nodes[e.d]; let d, lx, ly;
+      if (a === b) { const r = a.x + a.w / 2; d = `M${r} ${a.y - 8}C${r + 42} ${a.y - 34} ${r + 42} ${a.y + 34} ${r + 2} ${a.y + 8}`; lx = r + 36; ly = a.y; }
+      else {
+        const down = b.d === a.d + 1;
+        if (down) { d = `M${a.x} ${a.y + H}C${a.x} ${a.y + 55} ${b.x} ${b.y - 55} ${b.x} ${b.y - H - 1}`; lx = a.x + (b.x - a.x) * .5; ly = (a.y + b.y) / 2; }
+        else if (a.d === b.d) { const s = Math.sign(b.x - a.x), up = s > 0 ? -1 : 1, h = 30 + Math.abs(b.x - a.x) * .1; d = `M${a.x + s * 10} ${a.y + up * H}C${a.x + s * 20} ${a.y + up * (H + h)} ${b.x - s * 20} ${b.y + up * (H + h)} ${b.x - s * 10} ${b.y + up * (H + 1)}`; lx = (a.x + b.x) / 2; ly = a.y + up * (H + h * .75); }
+        else if (a.d === b.d + 1) { const o = a.x < b.x ? -16 : 16; d = `M${a.x + o} ${a.y - H}C${a.x + o} ${a.y - 55} ${b.x + o} ${b.y + 55} ${b.x + o} ${b.y + H + 1}`; const u = .3; lx = o + a.x + (b.x - a.x) * u * u * (3 - 2 * u); ly = a.y - H - (a.y - b.y - 2 * H) * .32; }
+        else {                                    // retour long : on contourne les couches traversées
+          const s = a.x + b.x < 0 ? -1 : 1, ax = a.x + s * a.w / 2, bx = b.x + s * b.w / 2;
+          const ext = this.nodes.reduce((m, n) => n.d >= Math.min(a.d, b.d) && n.d <= Math.max(a.d, b.d) ? Math.max(m, s * n.x + n.w / 2) : m, 0) + 14 + 9 * Math.min(6, Math.abs(a.d - b.d));
+          const m = (8 * s * ext - ax - bx) / 6;
+          d = `M${ax} ${a.y}C${m} ${a.y} ${m} ${b.y} ${bx + s} ${b.y}`; lx = s * ext; ly = (a.y + b.y) / 2;
+        }
+      }
+      o.push(`<path d="${d}" fill="none" stroke="${c.mute}" stroke-width="1.5" marker-end="url(#ga)"/>`);
+      labels.push(`<text x="${f(lx)}" y="${f(ly) + 4}" text-anchor="middle" font-size="13" font-weight="600" fill="${theme === 'dark' ? '#ffb36b' : '#a84c00'}" ${halo}>${esc(e.t.join(', '))}</text>`);
+    }
+    for (const n of this.nodes) {
+      const cur = n.M.join() === key, w = n.M.includes(OMEGA), col = n.dead || w ? c.pre : c.place;
+      o.push(`<g data-node="${n.i}"><title>M${n.i} = ${vec(n.M)}${n.dead ? ' : blocage, aucune transition franchissable' : ''}${cur ? ' : marquage courant' : ''}</title><rect x="${n.x - n.w / 2}" y="${n.y - H}" width="${n.w}" height="${2 * H}" rx="7" fill="${cur ? c.halo : c.fill}" stroke="${cur ? c.fire : col}" stroke-width="${cur || n.dead ? 3 : 1.6}"/><text x="${n.x}" y="${n.y - 3}" text-anchor="middle" font-size="11.5" fill="${c.mute}">M${n.i}${n.dead ? ' (blocage)' : ''}</text><text x="${n.x}" y="${n.y + 13}" text-anchor="middle" font-size="12.5" font-family="ui-monospace,Consolas,monospace" fill="${c.ink}">${n.text}</text></g>`);
+    }
+    svg.innerHTML = o.join('') + labels.join('') + '</g>';
+  }
+}
+
+/* ====================================================================
+ * 7. Checker — mode « Vérification » : corrige les matrices de l'étudiant
+ * ==================================================================== */
+class Checker {
+  /** answers = {pre, post, C} (null = case vide), orient = 'P' (places en lignes) ou 'T'. */
+  static check(net, answers, orient) {
+    const { pre, post, C, n, m } = net.matrices(), truth = { pre, post, C }, names = { pre: 'Pré', post: 'Post', C: 'C' };
+    const tr = A => A.length ? A[0].map((_, j) => A.map(r => r[j])) : [];
+    const flat = A => A.flat(), eq = (A, B) => flat(A).length === flat(B).length && flat(A).every((v, i) => v === flat(B)[i]);
+    const cell = (i, j) => `(${esc(net.places[i].name)}, ${esc(net.transitions[j].name)})`;
+    const msgs = [], cells = {}; let wrong = 0, empty = 0;
+    if (orient === 'T') msgs.push(['bad', `<b>Lignes et colonnes inversées.</b> La convention est : lignes = places, colonnes = transitions. Votre matrice est ${m} × ${n} au lieu de ${n} × ${m}, donc le produit C·σ est ${n === m ? 'faux' : 'impossible'}. Les cases ci-dessous sont corrigées par rapport à la transposée.`]);
+    const A = {}; for (const k in answers) A[k] = orient === 'T' ? tr(answers[k]) : answers[k];
+    const full = k => flat(A[k]).every(v => v !== null);
+    for (const k of ['pre', 'post', 'C']) {
+      const good = truth[k], mine = A[k], hints = { poids: [], swap: [], boucle: [], autre: [] };
+      cells[k] = mine.map((r, i) => r.map((v, j) => {
+        if (v === null) { empty++; return 'vide'; }
+        if (v === good[i][j]) return 'ok';
+        wrong++;
+        const w1 = x => Math.min(1, x), sans = k === 'C' ? w1(post[i][j]) - w1(pre[i][j]) : w1(good[i][j]);
+        const other = k === 'pre' ? post[i][j] : k === 'post' ? pre[i][j] : null;
+        if (v === sans) hints.poids.push(cell(i, j));
+        else if (other && v === other && !good[i][j] || (k !== 'C' && v === 0 && other === 0 && good[i][j] && A[k === 'pre' ? 'post' : 'pre'][i][j] === good[i][j])) hints.swap.push(cell(i, j));
+        else if (k === 'C' && pre[i][j] && post[i][j]) hints.boucle.push(cell(i, j));
+        else hints.autre.push(cell(i, j));
+        return 'ko';
+      }));
+      if (orient === 'T') cells[k] = tr(cells[k]);
+      if (!cells[k].flat().includes('ko')) continue;
+      const title = `<b>Matrice ${names[k]}.</b> `;
+      if (orient === 'P' && n === m && full(k) && eq(mine, tr(good))) { msgs.push(['bad', title + 'Lignes et colonnes inversées : vous avez saisi la transposée. Les places vont en lignes, les transitions en colonnes.']); continue; }
+      if (k !== 'C' && full(k) && eq(mine, truth[k === 'pre' ? 'post' : 'pre'])) { msgs.push(['bad', title + `Pré et Post confondus : c’est la matrice ${k === 'pre' ? 'Post' : 'Pré'}. Pré = flèches Place → Transition (rouges), Post = flèches Transition → Place (vertes).`]); continue; }
+      if (k === 'C' && full(k) && eq(mine, good.map(r => r.map(v => -v || 0)))) { msgs.push(['bad', title + 'Signes inversés : vous avez calculé Pré − Post. La formule est C = Post − Pré.']); continue; }
+      if (k === 'C' && full(k) && eq(mine, good.map((r, i) => r.map((_, j) => pre[i][j] + post[i][j])))) { msgs.push(['bad', title + 'Vous avez additionné : la formule est C = Post − Pré, les jetons consommés comptent en négatif.']); continue; }
+      if (hints.poids.length) msgs.push(['bad', title + `Poids oublié en ${hints.poids.join(', ')} : l’arc porte un poids supérieur à 1.`]);
+      if (hints.swap.length) msgs.push(['bad', title + `Pré et Post confondus en ${hints.swap.join(', ')} : regardez le sens de la flèche.`]);
+      if (hints.boucle.length) msgs.push(['bad', title + `Boucle en ${hints.boucle.join(', ')} : la place est à la fois en entrée et en sortie. Faites la différence des deux poids.`]);
+      if (hints.autre.length) msgs.push(['bad', title + `À revoir : ${hints.autre.join(', ')}. ${k === 'C' ? 'Recalculez Post − Pré.' : 'Pas d’arc = 0, arc sans chiffre = 1.'}`]);
+      if (k === 'C' && full('pre') && full('post') && full('C') && mine.every((r, i) => r.every((v, j) => v === A.post[i][j] - A.pre[i][j]))) msgs.push(['warn', 'Votre C est cohérente avec vos Pré et Post : le calcul est bon, l’erreur vient de Pré ou de Post.']);
+    }
+    if (empty) msgs.push(['warn', `${empty} case${empty > 1 ? 's' : ''} vide${empty > 1 ? 's' : ''} : écrivez 0 quand il n’y a pas d’arc.`]);
+    if (!wrong && !empty && orient === 'P') msgs.push(['good', '<b>Tout est juste.</b> Pré, Post et C correspondent au réseau.']);
+    return { cells, msgs, wrong, empty };
+  }
+}
+
+/* ====================================================================
+ * 8. App — interface, outils, panneaux, fichiers
+ * ==================================================================== */
+class App {
+  static KEY = 'editeur-rdp-v1';
+  static TOOLS = [
+    ['select', 'V', 'Sélection', 'Sélectionner, déplacer, tirer une transition verte', 'M5 3l13 8-6 1.6L9 19z', 'Clic sur une transition verte : tir. Glisser : déplacer. Double-clic : renommer ou changer le poids.'],
+    ['place', 'P', 'Place', 'Ajouter une place', 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', 'Cliquez dans le vide pour poser une place.'],
+    ['transition', 'T', 'Transition', 'Ajouter une transition', 'M10 4h4v16h-4z', 'Cliquez dans le vide pour poser une transition.'],
+    ['arc', 'A', 'Arc', 'Relier une place et une transition', 'M4 19 18 6M10 5h9v9', 'Glissez d’un nœud à l’autre, ou cliquez la source puis la cible.'],
+    ['plus', 'J', 'Jeton +', 'Ajouter un jeton à M0 (clic droit : retirer)', 'M9 6a6 6 0 1 0 0 12A6 6 0 0 0 9 6zM19 4v6M16 7h6', 'Cliquez sur une place pour ajouter un jeton à M0 (clic droit : retirer).'],
+    ['minus', 'K', 'Jeton −', 'Retirer un jeton de M0', 'M9 6a6 6 0 1 0 0 12A6 6 0 0 0 9 6zM16 7h6', 'Cliquez sur une place pour retirer un jeton de M0.'],
+    ['delete', 'D', 'Supprimer', 'Supprimer un élément', 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 'Cliquez sur un élément pour le supprimer.']
+  ];
+  static TABS = [['mat', 'Matrices'], ['sim', 'Simulation'], ['ana', 'Analyse'], ['inv', 'Invariants']];
+
+  constructor() {
+    this.net = new PetriNet(); this.sim = new Simulator(this.net);
+    this.renderer = new Renderer($('canvas')); this.graph = new GraphView();
+    this.undoStack = []; this.redoStack = [];
+    this.tool = 'select'; this.selected = null; this.tab = 'mat'; this.theme = 'light';
+    this.stepShown = null; this.playing = null; this.verify = null; this.graphMode = null;
+    this.restore(); this.buildChrome(); this.bindCanvas(); this.bindKeys();
+    this.setTool('select'); this.setTab(this.tab); this.updateInfo(); this.refresh();
+    requestAnimationFrame(() => { this.fit(); });
+  }
+
+  /* ---------- 8.1 Persistance et messages ---------- */
+  restore() {
+    let s = null; try { s = JSON.parse(localStorage.getItem(App.KEY)); } catch { /* stockage indisponible */ }
+    this.theme = s?.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+    if (App.TABS.some(t => t[0] === s?.tab)) this.tab = s.tab;
+    try { this.net = s?.net ? PetriNet.fromJSON(s.net) : Examples.list[0][1](); } catch { this.net = Examples.list[0][1](); }
+    this.sim.load(this.net); document.documentElement.dataset.theme = this.theme;
+  }
+  save() { clearTimeout(this.saver); this.saver = setTimeout(() => this.flush(), 250); }
+  flush() { clearTimeout(this.saver); try { localStorage.setItem(App.KEY, JSON.stringify({ net: this.net, theme: this.theme, tab: this.tab })); } catch { if (!this.noStore) { this.noStore = true; this.toast('Sauvegarde automatique indisponible dans ce navigateur : enregistrez votre réseau en JSON.', true); } } }
+  toast(msg, err) {
+    const box = $('toasts'); while (box.children.length > 2) box.firstChild.remove();
+    const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = msg; box.append(d);
+    setTimeout(() => d.remove(), err ? 6000 : 3500);
+  }
+
+  /* ---------- 8.2 Modifications annulables ---------- */
+  /** Applique une modification ; revient à M0 si elle change le comportement du réseau. */
+  commit(change) {
+    const before = JSON.stringify(this.net);
+    try { change(this.net); } catch (e) { this.toast(e.message, true); this.refresh(); return false; }
+    this.pushUndo(before); return true;
+  }
+  pushUndo(before) {
+    if (before === JSON.stringify(this.net)) { this.refresh(); return; }
+    this.undoStack.push(before); if (this.undoStack.length > 200) this.undoStack.shift();
+    this.redoStack = []; this.changed();
+  }
+  changed() {
+    const sig = this.net.signature();
+    if (sig !== this.sig || this.sim.net !== this.net) {
+      if (this.sim.history.length && this.sim.net === this.net) this.toast('Réseau modifié : la simulation revient à M0.');
+      this.pause(); this.renderer.stop(); this.sim.load(this.net); this.stepShown = null;
+    }
+    if (this.selected && !this.net.kind(this.selected)) this.selected = null;
+    this.save(); this.updateInfo(); this.refresh();
+  }
+  /** Remplace tout le réseau (exemple, fichier, nouveau). */
+  replace(net) {
+    this.undoStack.push(JSON.stringify(this.net)); this.redoStack = [];
+    this.net = net; this.selected = null; this.graphMode = null; this.verify = null; this.changed(); this.fit();
+  }
+  /** Annuler / rétablir. On garde les identifiants pour que la simulation en cours reste valide. */
+  travel(from, to) {
+    if (!from.length) return;
+    to.push(JSON.stringify(this.net));
+    const o = JSON.parse(from.pop()), n = new PetriNet();
+    n.seq = Math.max(this.net.seq, 1); Object.assign(n, { title: o.title, note: o.note, places: o.places, transitions: o.transitions, arcs: o.arcs });
+    this.net = n;
+    if (n.signature() === this.sig) { this.sim.net = n; }      // simple déplacement ou renommage : la simulation continue
+    this.changed();
+  }
+  undo() { this.travel(this.undoStack, this.redoStack); }
+  redo() { this.travel(this.redoStack, this.undoStack); }
+
+  /* ---------- 8.3 Rafraîchissement ---------- */
+  draw() { this.renderer.render(this.net, this.sim, this.selected, this.theme); if (this.temp) this.drawTemp(); $('zpct').textContent = Math.round(this.renderer.view.k * 100) + ' %'; }
+  refresh() {
+    this.sig = this.net.signature(); this.draw(); this.drawInspector(); this.drawTransport(); this.drawPanel();
+    $('undo').disabled = !this.undoStack.length; $('redo').disabled = !this.redoStack.length;
+  }
+  updateInfo() {
+    if (document.activeElement !== $('title')) $('title').value = this.net.title;
+    $('note').textContent = this.net.note; $('noteBox').hidden = !this.net.note;
+  }
+  fit() {
+    const box = $('info').getBoundingClientRect(), st = $('stage').getBoundingClientRect();
+    this.renderer.fit(this.net, st.width < 1100 ? Math.min(box.bottom - st.top, st.height * .4) : 0); this.draw();
+  }
+  zoom(f) { const s = $('canvas'); this.renderer.zoomAt(f, s.clientWidth / 2, s.clientHeight / 2); this.draw(); }
+  select(id) { if (this.selected === id) return; this.selected = id; this.draw(); this.drawInspector(); }
+
+  drawInspector() {
+    const f = $('inspector'), id = this.selected, kind = id && this.net.kind(id);
+    f.hidden = !kind; if (!kind) { f.innerHTML = ''; return; }
+    const o = this.net.node(id) || this.net.arc(id);
+    const inp = (k, l, v, x = '') => `<label>${l}<input class="f" name="${k}" value="${esc(v)}" ${x} autocomplete="off"></label>`;
+    let h = '', st = '';
+    if (kind === 'arc') {
+      const pre = !!this.net.place(o.source), P = this.net.place(pre ? o.source : o.target), T = this.net.transition(pre ? o.target : o.source);
+      h = inp('weight', 'Poids', o.weight, `type="number" min="1" max="${PetriNet.MAX_WEIGHT}"`) + (o.bend ? '<button type="button" class="btn" data-i="straight">Redresser</button>' : '');
+      st = `<span class="${pre ? 'pre' : 'post'}">${pre ? 'Pré' : 'Post'}(${esc(P.name)}, ${esc(T.name)}) = ${o.weight}</span>`;
+    } else {
+      h = inp('name', 'Nom', o.name, 'maxlength="40"') + inp('label', 'Description', o.label, 'maxlength="80"');
+      if (kind === 'place') h += inp('tokens', 'Jetons M0', o.tokens, `type="number" min="0" max="${PetriNet.MAX_TOKENS}"`);
+      else {
+        h += '<button type="button" class="btn" data-i="rot" title="Barre verticale ou horizontale">Pivoter</button>';
+        const j = this.net.transitions.indexOf(o), miss = this.sim.missing(j);
+        st = miss.length ? '<span class="pre">Non franchissable :</span> ' + miss.map(r => `M(${esc(r.name)}) = ${r.have} &lt; Pré = ${r.need}`).join(' ; ') : '<span class="post">Franchissable.</span>';
+      }
+    }
+    f.innerHTML = (st ? `<div class="st">${st}</div>` : '') + h + '<button type="button" class="btn" data-i="del" title="Supprimer (Suppr)">Supprimer</button>';
+  }
+  /** Valide et applique une valeur saisie (inspecteur ou édition sur place). */
+  setField(id, k, raw) {
+    this.commit(net => {
+      const o = net.node(id) || net.arc(id); if (!o) return;
+      const v = String(raw).trim();
+      if (k === 'name') {
+        if (!v) throw new Error('Le nom ne peut pas être vide.');
+        if (net.nameTaken(v, id)) throw new Error(`Le nom « ${v} » est déjà utilisé : chaque place et chaque transition doit avoir un nom unique.`);
+        o.name = v;
+      } else if (k === 'label') o.label = v;
+      else {
+        const [min, max, what] = k === 'weight' ? [1, PetriNet.MAX_WEIGHT, 'Le poids d’un arc'] : [0, PetriNet.MAX_TOKENS, 'Le nombre de jetons'];
+        if (!/^\d+$/.test(v) || +v < min || +v > max) throw new Error(`${what} doit être un entier compris entre ${min} et ${max}.`);
+        o[k] = +v;
+      }
+    });
+  }
+  /** Petit champ de saisie posé sur le dessin (double-clic). */
+  inlineEdit(id) {
+    document.getElementById('inline')?.remove();
+    const arc = this.net.arc(id), n = this.net.node(id), v = this.renderer.view, p = arc ? Renderer.arcGeometry(this.net, arc).m : [n.x, n.y];
+    const i = document.createElement('input'); i.id = 'inline'; i.className = 'f'; i.value = arc ? arc.weight : n.name; i.maxLength = 40;
+    if (arc) i.inputMode = 'numeric';
+    i.setAttribute('aria-label', arc ? 'Poids de l’arc' : 'Nom');
+    i.style.left = p[0] * v.k + v.x + 'px'; i.style.top = p[1] * v.k + v.y + 'px';
+    let done = false;
+    const end = ok => { if (done) return; done = true; i.remove(); if (ok) this.setField(id, arc ? 'weight' : 'name', i.value); $('canvas').focus({ preventScroll: true }); };
+    i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
+    i.onblur = () => end(true);
+    $('stage').append(i); i.focus(); i.select();
+  }
+
+  /* ---------- 8.4 Simulation ---------- */
+  fire(j) {
+    const step = this.sim.fire(j);
+    if (!step) { this.toast(`${this.net.transitions[j].name} n’est pas franchissable : ` + this.sim.missing(j).map(r => `${r.name} contient ${r.have} jeton(s), il en faut ${r.need}`).join(' ; ') + '.', true); return false; }
+    this.stepShown = null;
+    this.renderer.animate(this.sim, step, this.playing ? Math.min(700, 850 / this.speed) : 700, () => this.draw());
+    this.simChanged(); return true;
+  }
+  simChanged() { this.draw(); this.drawInspector(); this.drawTransport(); this.drawPanel(true); }
+  step() {
+    const j = this.sim.choose();
+    if (j < 0) { this.pause(); this.toast(this.net.transitions.length ? 'Blocage : aucune transition n’est franchissable depuis ce marquage.' : 'Le réseau n’a pas de transition : ajoutez-en une pour simuler.', true); return false; }
+    return this.fire(j);
+  }
+  play() {
+    if (this.playing) return this.pause();
+    this.playing = true;
+    const loop = () => { if (!this.playing || !this.step()) return; this.playing = setTimeout(loop, 1000 / this.speed); };
+    loop(); this.drawTransport();
+  }
+  pause() { if (!this.playing) return; clearTimeout(this.playing); this.playing = null; this.drawTransport(); }
+  back() { this.pause(); this.renderer.stop(); this.stepShown = null; if (this.sim.back()) this.simChanged(); }
+  reset() { this.pause(); this.renderer.stop(); this.stepShown = null; this.sim.reset(); this.simChanged(); }
+  get speed() { return +$('speed').value; }
+  drawTransport() {
+    const n = this.sim.history.length;
+    $('play').innerHTML = this.playing ? '<svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>Pause' : '<svg viewBox="0 0 16 16"><path d="M3 1.5v13l11-6.5z"/></svg>Lecture';
+    $('back').disabled = $('reset').disabled = !n;
+    $('random').setAttribute('aria-pressed', this.sim.random);
+    $('speedv').textContent = String(this.speed).replace('.', ',') + ' tir/s';
+    $('state').textContent = this.net.places.length ? `M${n} = ${vec(this.sim.M)}` : '';
+  }
+
+  /* ---------- 8.5 Panneau latéral ---------- */
+  setTab(t) {
+    this.tab = t; this.panelKey = null;
+    $('tabs').innerHTML = App.TABS.map(([k, l], i) => `<button role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${k === t}" aria-controls="panel" title="${l} (${i + 1})">${l}</button>`).join('');
+    $('panel').setAttribute('aria-labelledby', 'tab-' + t); $('panel').scrollTop = 0; this.drawPanel(); this.save();
+  }
+  /** simOnly : seul le marquage a changé (pas la structure). */
+  drawPanel(simOnly) {
+    const p = $('panel');
+    if (!this.net.places.length || !this.net.transitions.length) {
+      this.panelKey = null; p.innerHTML = '<p class="empty">Ajoutez au moins une place et une transition, ou chargez un réseau depuis le menu Exemples.</p>'; return;
+    }
+    if (this.tab === 'mat') this.panelMatrices();
+    else if (this.tab === 'sim') this.panelSimulation();
+    else if (this.tab === 'ana') this.panelAnalysis(simOnly);
+    else if (!simOnly) this.panelInvariants();
+  }
+  names() { return [this.net.places.map(p => p.name), this.net.transitions.map(t => t.name)]; }
+  matrixTable(kind, A) {
+    const [P, T] = this.names(), fmt = kind === 'c' ? signed : num;
+    return `<div class="scroll"><table class="mat k-${kind}"><thead><tr><th>P \\ T</th>${T.map(t => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>${A.map((r, i) => `<tr><th>${esc(P[i])}</th>${r.map((v, j) => `<td data-p="${i}" data-t="${j}" class="${v ? 'nz' : ''}">${fmt(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  static bracket(A, fmt = num, hi = -1) { return `<div class="br num" style="grid-template-columns:repeat(${A[0]?.length || 1},auto)">${A.map(r => r.map((v, j) => `<span class="${j === hi ? 'hi' : ''}">${fmt(v)}</span>`).join('')).join('')}</div>`; }
+  /** Calcul détaillé de l'étape k → k+1. */
+  equation(k) {
+    const h = this.sim.history[k], C = this.sim.mat.C, [P, T] = this.names(), col = v => v.map(x => [x]), br = App.bracket;
+    const sig = T.map((_, j) => +(j === h.t)), d = C.map(r => r[h.t]);
+    const fig = (x, c) => `<figure>${x}<figcaption>${c}</figcaption></figure>`;
+    return `<p>Tir de <b>${esc(T[h.t])}</b> depuis M<sub>${k}</sub> : M<sub>${k + 1}</sub> = M<sub>${k}</sub> + C·σ</p>
+      <div class="scroll"><div class="eq">${fig(br(col(h.before)), `M<sub>${k}</sub>`)}+${fig(br(C, signed, h.t), 'C')}·${fig(br(col(sig), num, sig.length ? -1 : 0), 'σ')}=${fig(br(col(h.before)), `M<sub>${k}</sub>`)}+${fig(br(col(d), signed), 'C·σ')}=${fig(br(col(h.after), num, 0), `M<sub>${k + 1}</sub>`)}</div></div>
+      <div class="lines num">${P.map((p, i) => `<span>${esc(p)}</span><span>${num(h.before[i])} ${d[i] < 0 ? '−' : '+'} ${Math.abs(d[i])} = <b>${num(h.after[i])}</b> <span class="mute">(Post ${this.sim.mat.post[i][h.t]} − Pré ${this.sim.mat.pre[i][h.t]})</span></span>`).join('')}</div>`;
+  }
+
+  panelMatrices() {
+    const p = $('panel'), m = this.sim.mat;
+    if (this.verify) { this.panelVerify(); return; }
+    const n = this.sim.history.length, col = (title, v, fmt = num) => `<div><h3>${title}</h3><div class="row num"><span class="mute">${this.net.places.map(q => esc(q.name)).join('<br>')}</span>${App.bracket(v.map(x => [x]), fmt)}</div></div>`;
+    p.innerHTML = `<section><div class="row between" style="margin-bottom:10px"><p class="mute">Lignes = places, colonnes = transitions (${m.n} × ${m.m})</p><button class="btn" data-act="verify" title="Remplir soi-même Pré, Post et C puis se corriger">Mode Vérification</button></div>
+      <div class="mats"><div><h3 class="pre">Pré (Place → Transition)</h3>${this.matrixTable('pre', m.pre)}</div>
+      <div><h3 class="post">Post (Transition → Place)</h3>${this.matrixTable('post', m.post)}</div>
+      <div><h3>C = Post − Pré</h3>${this.matrixTable('c', m.C)}</div></div></section>
+      <section><h2>Marquages</h2><div class="mats">${col('M0 (initial)', m.M0)}${col(`M courant = M${n}`, this.sim.M)}</div></section>
+      <section><h2>Équation d’état</h2>${n ? this.equation(n - 1) : '<p class="note">Tirez une transition verte : le calcul M<sub>k+1</sub> = M<sub>k</sub> + C·σ s’affichera ici avec ses valeurs.</p>'}</section>`;
+  }
+
+  panelSimulation() {
+    const s = this.sim, [P, T] = this.names(), n = s.history.length, k = this.stepShown ?? n - 1, en = s.enabled();
+    const from = Math.max(0, n - 200), seq = s.history.slice(-60).map(h => esc(T[h.t])).join(' '), cnt = s.counts();
+    const sum = s.mat.C.map(r => r.reduce((a, v, j) => a + v * cnt[j], 0));
+    const box = $('panel').querySelector('.histbox'), keep = box && this.stepShown !== null ? box.scrollTop : null;
+    $('panel').innerHTML = `<section><h2>Transitions franchissables</h2><div class="row">${en.map(j => `<button class="chip" data-fire="${j}" title="Tirer ${esc(T[j])}">${esc(T[j])}</button>`).join('') || '<span class="note bad">Blocage : aucune transition n’est franchissable.</span>'}</div>
+      ${en.length < T.length ? `<p class="off" style="margin-top:7px">${T.map((t, j) => en.includes(j) ? '' : `${esc(t)} : ` + s.missing(j).map(r => `M(${esc(r.name)}) = ${r.have} &lt; ${r.need}`).join(', ')).filter(Boolean).join('<br>')}</p>` : ''}</section>
+      <section><h2>Historique des tirs</h2><p class="num" style="margin-bottom:7px;overflow-wrap:anywhere">σ = ${n > 60 ? '… ' : ''}${seq || '(vide)'}</p>
+      <div class="histbox"><table class="hist"><thead><tr><th>Étape</th><th>Tir</th><th>Marquage (${P.map(esc).join(', ')})</th></tr></thead><tbody>
+      ${from ? `<tr><td colspan="3" class="mute">${from} étape(s) plus anciennes non affichées</td></tr>` : '<tr style="cursor:default"><td>M0</td><td></td><td class="num">' + vec(s.mat.M0) + '</td></tr>'}
+      ${s.history.slice(from).map((h, i) => `<tr data-step="${from + i}" tabindex="0" aria-selected="${from + i === k}" title="Afficher le calcul de cette étape"><td>M${from + i + 1}</td><td>${esc(T[h.t])}</td><td class="num">${vec(h.after)}</td></tr>`).join('')}</tbody></table></div></section>
+      <section><h2>Équation d’état</h2>${n ? this.equation(k) : '<p class="note">Aucun tir pour l’instant. Cliquez sur une transition verte ou sur « Pas à pas ».</p>'}</section>
+      ${n > 1 ? `<section><h2>Bilan depuis M0</h2><p>Nombre de tirs : ${T.map((t, j) => `${esc(t)} × ${cnt[j]}`).join(', ')}</p><p class="num" style="overflow-wrap:anywhere">M${n} = M0 + C·<span style="text-decoration:overline">σ</span> = ${vec(s.mat.M0)} + [${sum.map(signed).join(', ')}]ᵀ = <b>${vec(s.M)}</b></p></section>` : ''}`;
+    const b = $('panel').querySelector('.histbox'); if (b) b.scrollTop = keep ?? b.scrollHeight;
+  }
+
+  /* ---- mode vérification ---- */
+  startVerify() { this.pause(); this.verify = { orient: 'P', sig: null }; this.panelMatrices(); }
+  panelVerify() {
+    const v = this.verify, [P, T] = this.names(), key = JSON.stringify([this.sig, P, T, v.orient]);
+    if (v.sig === key && $('vform')) return;                  // ne pas effacer la saisie en cours
+    if (v.sig !== key) { v.values = null; v.result = null; } v.sig = key;
+    const [R, K] = v.orient === 'P' ? [P, T] : [T, P];
+    v.values ||= Object.fromEntries(['pre', 'post', 'C'].map(k => [k, R.map(() => K.map(() => ''))]));
+    const grid = (k, cls, title) => `<div><h3 class="${cls}">${title}</h3><div class="scroll"><table class="mat k-${k.toLowerCase()}"><thead><tr><th>${v.orient === 'P' ? 'P \\ T' : 'T \\ P'}</th>${K.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${R.map((r, i) => `<tr><th>${esc(r)}</th>${K.map((c, j) => `<td><input data-m="${k}" data-r="${i}" data-c="${j}" inputmode="text" autocomplete="off" value="${esc(v.values[k][i][j])}" aria-label="${title}, ligne ${esc(r)}, colonne ${esc(c)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+    $('panel').innerHTML = `<form id="vform"><section><div class="row between"><h2>Mode Vérification</h2><button type="button" class="btn" data-act="endverify">Quitter</button></div>
+      <p style="margin:6px 0 10px">Lisez le dessin et remplissez les trois matrices, puis vérifiez.</p>
+      <label class="row" style="margin-bottom:12px">Mes lignes représentent <select class="f" id="orient"><option value="P">les places</option><option value="T" ${v.orient === 'T' ? 'selected' : ''}>les transitions</option></select></label>
+      <div class="mats">${grid('pre', 'pre', 'Pré')}${grid('post', 'post', 'Post')}${grid('C', '', 'C = Post − Pré')}</div></section>
+      <div class="row"><button class="btn main">Vérifier</button><button type="button" class="btn" data-act="zeros">Compléter par des 0</button><button type="button" class="btn" data-act="solution">Voir la correction</button><button type="button" class="btn" data-act="clearv">Effacer</button></div>
+      <div id="vres" style="margin-top:14px" role="status"></div></form>`;
+  }
+  verifyInputs() { return [...document.querySelectorAll('#vform input[data-m]')]; }
+  checkVerify() {
+    const ans = { pre: [], post: [], C: [] }; let bad = null;
+    for (const i of this.verifyInputs()) {
+      const t = i.value.trim().replace('−', '-').replace(/^\+/, '');
+      if (t && !/^-?\d{1,5}$/.test(t)) bad ||= i;
+      (ans[i.dataset.m][i.dataset.r] ||= [])[i.dataset.c] = t === '' || !/^-?\d{1,5}$/.test(t) ? null : +t;
+    }
+    if (bad) { bad.focus(); this.toast(`« ${bad.value} » n’est pas un entier. Écrivez par exemple 0, 2 ou -1.`, true); return; }
+    const r = Checker.check(this.net, ans, this.verify.orient), total = this.verifyInputs().length;
+    for (const i of this.verifyInputs()) i.className = r.cells[i.dataset.m][i.dataset.r][i.dataset.c];
+    $('vres').innerHTML = `<p style="margin-bottom:8px"><b>${total - r.wrong - r.empty} case(s) juste(s) sur ${total}</b>${r.wrong ? `, ${r.wrong} fausse(s)` : ''}</p>` + r.msgs.map(([c, m]) => `<div class="note ${c}">${m}</div>`).join('');
+    $('vres').scrollIntoView({ block: 'nearest' });
+  }
+  fillVerify(solution) {
+    if (solution && this.verify.orient === 'T') { this.verify.orient = 'P'; this.panelVerify(); }
+    const m = this.sim.mat;
+    for (const i of this.verifyInputs()) {
+      if (solution) i.value = m[i.dataset.m][i.dataset.r][i.dataset.c]; else if (!i.value.trim()) i.value = '0';
+      i.className = '';
+    }
+    $('vres').innerHTML = solution ? '<div class="note">Correction affichée. Cliquez sur Effacer pour recommencer.</div>' : '';
+  }
+
+  /* ---- analyse ---- */
+  /** L'analyse est mise en cache tant que la structure et les noms ne changent pas. */
+  analysis() {
+    const key = JSON.stringify([this.sig, this.names()]);
+    if (this.anaKey !== key) { this.anaKey = key; this.ana = new Analyzer(this.net).run(); }
+    return this.ana;
+  }
+  panelAnalysis(simOnly) {
+    const a = this.analysis();
+    if (simOnly && $('graph') && this.panelKey === this.anaKey) { this.graph.draw($('graph'), this.theme, this.sim.M); return; }
+    this.panelKey = this.anaKey;
+    const T = a.T.map(esc), P = a.P.map(esc), seq = s => s.length ? s.map(t => T[t]).join(' ') : 'aucun tir', bdg = (cls, t) => `<b class="v ${cls}">${t}</b>`;
+    const cover = this.graphMode === null ? !a.exact && a.unbounded : this.graphMode === 'cover';
+    const props = [];
+    const add = (n, v, x) => props.push(`<div class="prop"><div>${n}</div><div>${v}<div class="x">${x}</div></div></div>`);
+
+    /* borné / sauf */
+    const kmax = Math.max(0, ...a.bounds.map(b => b ?? Infinity)), list = a.bounds.map((b, i) => `${P[i]} : ${b === null ? '?' : num(b)}`).join(', ');
+    if (a.unbounded) {
+      const w = a.cover.witness;
+      add('Borné', bdg('bad', 'Non borné'), `<p>${w.prefix.length ? `Après ${seq(w.prefix)}, depuis` : 'Depuis'} ${vec(w.from)}, la séquence ${seq(w.seq)} mène à ${vec(w.to)}, qui est strictement plus grand. On peut la répéter indéfiniment : ${P.filter((_, i) => w.to[i] > w.from[i]).join(', ')} croît sans limite (symbole ω).</p><p>Bornes des places : ${list}.</p>`);
+    } else if (a.bounded) add('Borné', bdg('good', kmax <= 1 ? 'Oui, sauf (1-borné)' : `Oui, ${kmax}-borné, non sauf`), `<p>${a.exact ? `Le graphe des marquages est fini (${a.cover.nodes.length} marquage${a.cover.nodes.length > 1 ? 's' : ''}).` : 'Prouvé par les P-invariants : ils couvrent toutes les places.'} Maximum ${a.exact ? 'atteint' : 'garanti'} par place : ${list}.</p>${this.boundProof(a)}`);
+    else add('Borné', bdg('warn', 'Indéterminé'), `<p>Plus de ${Analyzer.LIMIT} marquages explorés sans trouver de croissance infinie, et les P-invariants ne couvrent pas toutes les places.</p>`);
+
+    /* vivacité */
+    const L = a.live, lev = { L0: 'L0 : morte, jamais franchissable', L1: 'L1 : franchissable, mais un nombre fini de fois', L3: 'L3 : peut être tirée à l’infini, mais peut aussi être perdue', L4: 'L4 : vivante', 'L1+': 'au moins L1 : franchissable au moins une fois', 'L3+': 'au moins L3 : peut être tirée à l’infini', '?': 'niveau indéterminé' };
+    const lost = L.levels.find(l => l.lost !== undefined), G = this.anaLost(a, lost);
+    add('Vivant', L.verdict ? bdg('good', 'Oui') : L.verdict === false ? bdg('bad', 'Non') : bdg('warn', 'Indéterminé'),
+      (L.verdict ? L.proof ? `<p>Preuve par monotonie : tout marquage accessible couvre l’un des marquages ${L.proof.slice(0, 6).map(vec).join(', ')}${L.proof.length > 6 ? '…' : ''}, et chacun permet de franchir toutes les transitions, tout de suite ou plus tard.</p>` : '<p>Depuis chaque marquage accessible, on peut encore atteindre le tir de chaque transition.</p>'
+        : L.verdict === false ? (G ? `<p>Depuis ${vec(G.M)}${G.seq ? ` (atteint par ${seq(G.seq)})` : ''}, ${L.levels.map((l, j) => G.lostAt(j) ? T[j] : null).filter(Boolean).join(', ')} ne ${L.levels.filter((_, j) => G.lostAt(j)).length > 1 ? 'peuvent' : 'peut'} plus jamais être franchie${L.levels.filter((_, j) => G.lostAt(j)).length > 1 ? 's' : ''}.</p>` : '<p>Au moins une transition n’est jamais franchissable.</p>')
+          : '<p>Le graphe complet est infini ou trop grand, et aucune preuve ni réfutation n’a été trouvée.</p>')
+      + (L.reduced?.length ? `<p class="mute">${L.reduced.map(esc).join(', ')} : sans transition de sortie, donc sans effet sur la vivacité.</p>` : '')
+      + '<ul>' + L.levels.map((l, j) => `<li><b>${T[j]}</b> ${lev[l.level]}</li>`).join('') + '</ul>');
+
+    /* réversibilité */
+    const r = a.rev;
+    add('Réversible', r.verdict ? bdg('good', 'Oui') : r.verdict === false ? bdg('bad', 'Non') : bdg('warn', 'Indéterminé'), '<p>' + (
+      r.verdict ? r.why === 'graphe' ? 'M0 est accessible depuis tous les marquages.' : 'Chaque tir peut être annulé avec les seuls jetons qu’il a produits, donc M0 reste toujours accessible.'
+        : r.verdict === false ? r.why === 'tinv' ? `Revenir à M0 après avoir tiré ${T[r.t]} exigerait un T-invariant (C·x = 0) contenant ${T[r.t]}. Il n’en existe pas, donc M0 est perdu dès ce tir.` : `Depuis ${vec(r.M)}${r.seq ? ` (atteint par ${seq(r.seq)})` : ''}, M0 n’est plus accessible.`
+          : 'Ni preuve ni contre-exemple trouvés.') + '</p>');
+
+    /* blocage */
+    const d = a.dead;
+    add('Blocage', d.verdict ? bdg('bad', 'Oui, blocage possible') : d.verdict === false ? bdg('good', 'Aucun blocage') : bdg('warn', 'Indéterminé'), '<p>' + (
+      d.verdict ? `${d.seq.length ? `La séquence ${seq(d.seq)} mène à` : 'Dès M0 ='} ${vec(d.M)}, où aucune transition n’est franchissable.${d.symbolic ? ' (ω : marquage de couverture, atteint pour certaines valeurs.)' : ''}`
+        : d.verdict === false ? 'Tout marquage accessible permet au moins un tir.' + (L.verdict === false ? ' Attention : sans blocage ne veut pas dire vivant.' : '') : 'Aucun blocage dans la partie explorée, mais le graphe complet est infini ou trop grand.') + '</p>');
+
+    /* conflits */
+    const c = a.conf;
+    add('Conflits', c.verdict ? bdg('warn', 'Conflit effectif') : c.verdict === false ? bdg('good', 'Aucun conflit effectif') : bdg('warn', 'Conflit structurel'), c.list.length ? '<ul>' + c.list.map(k => `<li><b>${T[k.a]} / ${T[k.b]}</b> partagent ${k.shared.map(p => P[p]).join(', ')}. ${k.M ? `Conflit en ${vec(k.M)} : tirer l’une empêche l’autre.` : c.sure ? 'Jamais en concurrence dans les marquages accessibles.' : 'Pas de concurrence trouvée dans la partie explorée.'}</li>`).join('') + '</ul>' : '<p>Aucune place n’a plusieurs transitions de sortie.</p>');
+
+    const g = cover ? a.cover : a.reach, shown = Math.min(g.nodes.length, Analyzer.DISPLAY), part = g.truncated || shown < g.nodes.length;
+    $('panel').innerHTML = `<section><h2>Graphe des marquages</h2><div id="graphbox"><div class="row"><button class="btn" data-g="reach" aria-pressed="${!cover}" title="Marquages réellement accessibles depuis M0">Accessibles</button><button class="btn" data-g="cover" aria-pressed="${cover}" title="Arbre de couverture de Karp et Miller, nœuds identiques fusionnés">Couverture (ω)</button><span style="flex:1"></span><button class="btn" data-g="fit" title="Recentrer le graphe">Ajuster</button><button class="btn" data-g="full" title="Afficher en plein écran (Échap pour quitter)">Agrandir</button></div><svg id="graph" role="img" aria-label="Graphe des marquages"></svg></div>
+      <p class="mute" style="margin-top:6px;font-size:13px">${shown} marquage${shown > 1 ? 's' : ''} affiché${shown > 1 ? 's' : ''}${part ? ` : graphe tronqué (limite ${Analyzer.DISPLAY})${!cover && a.unbounded ? ', car il est infini' : ''}` : ''}. En vert, le marquage courant. Molette : zoom, glisser : déplacer. ${cover && a.unbounded ? 'ω : nombre de jetons non borné.' : ''}</p></section>
+      <section><h2>Propriétés</h2>${props.join('')}</section>`;
+    this.graph.setGraph(g, a.T, Analyzer.DISPLAY); this.graph.draw($('graph'), this.theme, this.sim.M);
+  }
+  /** Marquage témoin de non-vivacité, avec les transitions perdues depuis ce marquage. */
+  anaLost(a, l) {
+    if (!l) return null;
+    const { g, c } = a.liveGraph, i = l.lost, memo = {};
+    let M = g.nodes[i].M;
+    if (c !== a.core) {      // réseau réduit : on rejoue la séquence dans le réseau complet
+      M = Analyzer.path(g.nodes, i).reduce((m, t) => m.map((v, p) => v + a.core.C[p][t]), a.core.M0);
+    }
+    return { M, seq: g.nodes[i].M.includes(OMEGA) ? null : Analyzer.path(g.nodes, i), lostAt: j => memo[j] ??= !Analyzer.canReach(g, g.edges.filter(e => e.t === j).map(e => e.s))[i] };
+  }
+  /** Σ pondérée lisible : « M(P1) + 2·M(P2) − M(P3) ». */
+  static sum(f, P) { return f.map((v, i) => v ? (v < 0 ? ' − ' : ' + ') + (Math.abs(v) > 1 ? Math.abs(v) + '·' : '') + `M(${esc(P[i])})` : '').join('').replace(/^ \+ /, '').replace(/^ − /, '−'); }
+  boundProof(a) {
+    if (!a.inv.covered) return '<p class="mute">Les P-invariants positifs ne couvrent pas toutes les places : la preuve vient du graphe.</p>';
+    const used = [...new Set(a.inv.bounds.map(b => b.k))];
+    return `<p><b>Preuve par invariants :</b> ${used.map(k => `${App.sum(a.inv.P.flows[k].f, a.P)} = ${a.inv.P.flows[k].K}`).join(' ; ')}. Comme M ≥ 0, on obtient ${a.inv.bounds.map((b, i) => `M(${esc(a.P[i])}) ≤ ${b.b}`).join(', ')}.</p>`;
+  }
+
+  panelInvariants() {
+    const a = this.analysis(), { P, T, covered } = a.inv, tv = f => '[' + f.map(num).join(', ') + ']';
+    const pi = P.flows.map(({ f, K }, k) => {
+      const s = f.map((v, i) => v ? i : -1).filter(i => i >= 0), nm = s.map(i => esc(a.P[i])), bin = s.every(i => f[i] === 1);
+      let x;
+      if (K === 0) x = `La somme vaut toujours 0 : ${nm.join(', ')} ne contien${nm.length > 1 ? 'nent' : 't'} jamais de jeton.`;
+      else if (s.length === 1) x = `${nm[0]} garde toujours ses ${K / f[s[0]]} jeton(s).`;
+      else if (K === 1 && bin) x = `<b>Exclusion mutuelle :</b> un seul jeton circule entre ${nm.join(', ')}. À tout instant, une seule de ces places est marquée.`;
+      else {
+        const ex = []; for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) if (f[s[i]] + f[s[j]] > K) ex.push(`${nm[i]} et ${nm[j]}`);
+        x = `<b>Conservation :</b> la somme ${bin ? '' : 'pondérée '}des jetons de ${nm.join(', ')} reste égale à ${K}.` + (ex.length ? ` ${ex.slice(0, 6).join(' ; ')} ne sont jamais marquées en même temps.` : '');
+      }
+      return `<div class="inv"><div class="f num">f${k + 1}ᵀ = ${tv(f)}</div><p class="num">${App.sum(f, a.P)} = ${K}</p><p>${x}</p></div>`;
+    }).join('');
+    const ti = T.flows.map(({ x, seq }, k) => `<div class="inv"><div class="f num">x${k + 1} = ${tv(x)}ᵀ</div><p>Tirer ${x.map((v, j) => v ? `${esc(a.T[j])}${v > 1 ? ' × ' + v : ''}` : '').filter(Boolean).join(', ')} ramène au marquage de départ : c’est un cycle.</p><p>${seq ? `Réalisable depuis M0 : ${seq.map(t => esc(a.T[t])).join(' ')}` : 'Aucun ordre de tir trouvé depuis M0 : le cycle demande un autre marquage de départ.'}</p></div>`).join('');
+    const sup = (E, sym, K) => E.length ? `<p class="note" style="margin-top:8px">Solution${E.length > 1 ? 's' : ''} à coefficients de signes mixtes : ${E.map(e => K ? `<span class="num">${App.sum(e.f, a.P)} = ${num(e.K)}</span>` : `<span class="num">${tv(e)}ᵀ</span>`).join(' ; ')}. ${K ? 'La relation est vraie à tout instant, mais elle ne prouve pas de borne.' : 'Elle ne décrit pas une séquence de tirs.'}</p>` : '';
+    const cap = '<p class="note warn">Trop d’invariants à énumérer pour ce réseau : liste non calculée.</p>';
+    $('panel').innerHTML = `<section><h2>P-invariants : fᵀ·C = 0</h2><p class="mute">Somme pondérée de jetons constante : fᵀ·M = fᵀ·M0. Dimension de l’espace des solutions : ${P.dim}.</p>${P.complete ? pi || '<p class="note" style="margin-top:8px">Aucun P-invariant positif : aucune somme de jetons n’est conservée.</p>' : cap}${sup(P.extra, 'f', true)}</section>
+      <section><h2>Preuve de bornage</h2>${covered ? `<p class="note good">Chaque place appartient à au moins un P-invariant positif, donc le réseau est borné, quel que soit M0 fini.</p><p class="num" style="margin-top:8px">${a.inv.bounds.map((b, i) => `M(${esc(a.P[i])}) ≤ ${b.b} <span class="mute">(f${b.k + 1})</span>`).join('<br>')}</p>`
+        : `<p class="note ${a.unbounded ? 'bad' : 'warn'}">Pas de preuve possible par les invariants : ${a.inv.bounds.map((b, i) => b ? null : esc(a.P[i])).filter(Boolean).join(', ')} n’appartien${a.inv.bounds.filter(b => !b).length > 1 ? 'nent' : 't'} à aucun P-invariant positif. ${a.unbounded ? 'Le réseau est d’ailleurs non borné (voir Analyse).' : a.exact ? 'Le réseau est pourtant borné : c’est le graphe des marquages qui le montre.' : ''}</p>`}</section>
+      <section><h2>T-invariants : C·x = 0</h2><p class="mute">Nombre de tirs de chaque transition qui ramène au même marquage. Dimension : ${T.dim}.</p>${T.complete ? ti || '<p class="note" style="margin-top:8px">Aucun T-invariant positif : aucune séquence de tirs ne ramène à son marquage de départ.</p>' : cap}${sup(T.extra, 'x', false)}</section>`;
+  }
+
+  /* ---------- 8.6 Commandes de l'interface ---------- */
+  setTool(t) {
+    this.tool = t; this.linkFrom = null; this.temp = null; this.renderer.over.innerHTML = '';
+    $('canvas').dataset.tool = t; $('hint').textContent = App.TOOLS.find(k => k[0] === t)[5];
+    $('tools').innerHTML = App.TOOLS.map(([k, key, l, tip, d]) => `<button class="tb lbl" data-tool="${k}" aria-pressed="${k === t}" aria-label="${l}" title="${tip} (${key})"><svg viewBox="0 0 24 24"><path d="${d}"/></svg><span>${l}</span></button>`).join('');
+  }
+  setTheme(t) { this.theme = t; document.documentElement.dataset.theme = t; this.draw(); if ($('graph')) this.graph.draw($('graph'), t, this.sim.M); this.save(); }
+
+  buildChrome() {
+    const on = (id, f) => { $(id).onclick = f; };
+    $('exMenu').innerHTML = Examples.list.map(([n], i) => `<button data-ex="${i}">${esc(n)}</button>`).join('');
+    $('exMenu').onclick = e => { const b = e.target.closest('[data-ex]'); if (b) { this.replace(Examples.list[b.dataset.ex][1]()); $('noteBox').open = true; this.fit(); } };
+    $('fileMenu').onclick = e => { const b = e.target.closest('[data-act]'); if (b) this.file(b.dataset.act); };
+    const menus = [...document.querySelectorAll('.menu')];
+    addEventListener('click', e => menus.forEach(m => { if (m.open && (!m.contains(e.target) || e.target.closest('.menu>div button'))) m.open = false; }));
+    $('tools').onclick = e => { const b = e.target.closest('[data-tool]'); if (b) this.setTool(b.dataset.tool); };
+    on('undo', () => this.undo()); on('redo', () => this.redo());
+    on('theme', () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark')); on('help', () => this.help());
+    on('zin', () => this.zoom(1.2)); on('zout', () => this.zoom(1 / 1.2)); on('zpct', () => this.fit());
+    on('step', () => { this.pause(); this.step(); }); on('play', () => this.play()); on('back', () => this.back()); on('reset', () => this.reset());
+    on('random', () => { this.sim.random = !this.sim.random; this.drawTransport(); });
+    $('speed').oninput = () => this.drawTransport();
+    $('title').onchange = e => this.commit(n => { n.title = e.target.value.trim() || 'Sans titre'; });
+    $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { this.setTab(b.dataset.tab); $('tab-' + this.tab).focus(); } };
+    const ins = $('inspector');
+    ins.onsubmit = e => { e.preventDefault(); document.activeElement.blur(); };
+    ins.onchange = e => this.setField(this.selected, e.target.name, e.target.value);
+    ins.onclick = e => {
+      const k = e.target.closest('[data-i]')?.dataset.i, id = this.selected; if (!k) return;
+      if (k === 'del') this.commit(n => n.remove(id));
+      if (k === 'rot') this.commit(n => { const t = n.transition(id); t.rot = !t.rot; });
+      if (k === 'straight') this.commit(n => { n.arc(id).bend = 0; });
+    };
+    $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) this.load(f); };
+    this.bindPanel();
+    /* redimensionnement du panneau */
+    const grip = $('grip'), aside = document.querySelector('aside');
+    grip.onpointerdown = e => { grip.setPointerCapture(e.pointerId); grip.onpointermove = m => { aside.style.width = clamp(innerWidth - m.clientX, 300, innerWidth * .65) + 'px'; }; };
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; this.draw(); };
+    addEventListener('beforeunload', () => this.flush());
+    addEventListener('dragover', e => e.preventDefault());
+    addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) this.load(e.dataTransfer.files[0]); });
+  }
+
+  bindPanel() {
+    const p = $('panel');
+    p.onclick = e => {
+      const b = e.target.closest('[data-act],[data-fire],[data-step],[data-g]'); if (!b) return;
+      const d = b.dataset;
+      if (d.fire !== undefined) { this.pause(); this.fire(+d.fire); }
+      else if (d.step !== undefined) { this.stepShown = +d.step; this.panelSimulation(); }
+      else if (d.act === 'verify') this.startVerify();
+      else if (d.act === 'endverify') { this.verify = null; this.panelMatrices(); }
+      else if (d.act === 'zeros') this.fillVerify(false);
+      else if (d.act === 'solution') this.fillVerify(true);
+      else if (d.act === 'clearv') { this.verify.sig = null; this.panelVerify(); }
+      else if (d.g === 'fit') { this.graph.view = null; this.graph.draw($('graph'), this.theme, this.sim.M); }
+      else if (d.g === 'full') this.toggleFull();
+      else if (d.g) { this.graphMode = d.g; const full = $('graphbox').classList.contains('full'); this.panelKey = null; this.panelAnalysis(); if (full) this.toggleFull(); }
+    };
+    p.addEventListener('submit', e => { e.preventDefault(); this.checkVerify(); });
+    p.addEventListener('change', e => { if (e.target.id === 'orient') { this.verify.orient = e.target.value; this.panelVerify(); $('orient').focus(); } });
+    p.addEventListener('input', e => { if (e.target.dataset.m) { e.target.className = ''; const { m, r, c } = e.target.dataset; this.verify.values[m][r][c] = e.target.value; } });
+    p.addEventListener('keydown', e => {
+      const d = e.target.dataset, mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+      if (d.step !== undefined && e.key === 'Enter') { this.stepShown = +d.step; this.panelSimulation(); }
+      if (!d.m || !mv) return;
+      const t = p.querySelector(`input[data-m="${d.m}"][data-r="${+d.r + mv[0]}"][data-c="${+d.c + mv[1]}"]`); if (t) { e.preventDefault(); t.focus(); t.select(); }
+    });
+    /* survol d'une case : l'arc correspondant s'épaissit */
+    p.addEventListener('pointerover', e => {
+      this.renderer.world.querySelectorAll('[data-path][stroke-width="5"]').forEach(x => x.setAttribute('stroke-width', 2));
+      const c = e.target.closest?.('td[data-p]'); if (!c) return;
+      const kind = c.closest('.mat').classList, P = this.net.places[c.dataset.p], T = this.net.transitions[c.dataset.t];
+      for (const a of this.net.arcs) if ((!kind.contains('k-post') && a.source === P.id && a.target === T.id) || (!kind.contains('k-pre') && a.target === P.id && a.source === T.id)) this.renderer.world.querySelector(`[data-path="${a.id}"]`)?.setAttribute('stroke-width', 5);
+    });
+    /* zoom et déplacement du graphe */
+    p.addEventListener('wheel', e => {
+      const s = e.target.closest('#graph'); if (!s) return; e.preventDefault();
+      const v = this.graph.view, r = s.getBoundingClientRect(), k = clamp(v.k * Math.exp(-e.deltaY * .0015), .05, 3), x = e.clientX - r.left, y = e.clientY - r.top;
+      Object.assign(v, { x: x - (x - v.x) * k / v.k, y: y - (y - v.y) * k / v.k, k }); this.moveGraph(s);
+    }, { passive: false });
+    p.addEventListener('pointerdown', e => {
+      const s = e.target.closest('#graph'); if (!s) return; s.setPointerCapture(e.pointerId);
+      const v = this.graph.view, x = e.clientX - v.x, y = e.clientY - v.y;
+      s.onpointermove = m => { v.x = m.clientX - x; v.y = m.clientY - y; this.moveGraph(s); };
+      s.onpointerup = s.onpointercancel = () => { s.onpointermove = null; };
+    });
+  }
+  moveGraph(s) { const v = this.graph.view; s.querySelector('g').setAttribute('transform', `translate(${v.x} ${v.y}) scale(${v.k})`); }
+  toggleFull() {
+    const b = $('graphbox'), f = b.classList.toggle('full'); b.querySelector('[data-g=full]').textContent = f ? 'Réduire' : 'Agrandir';
+    this.graph.view = null; this.graph.draw($('graph'), this.theme, this.sim.M);
+  }
+
+  /* ---------- 8.7 Souris / tactile sur le dessin ---------- */
+  bindCanvas() {
+    const svg = $('canvas'), pts = new Map(), snap = v => Math.round(v / 10) * 10;
+    let drag = null, pinch = null, last = { id: null, t: 0 };
+    const nodeAt = e => { const g = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#canvas [data-id]'); return g && g.dataset.kind !== 'arc' ? g.dataset.id : null; };
+    svg.addEventListener('contextmenu', e => e.preventDefault());
+    svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); this.renderer.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .008 : .0015)), e.clientX - r.left, e.clientY - r.top); this.draw(); }, { passive: false });
+
+    svg.addEventListener('pointerdown', e => {
+      svg.focus({ preventScroll: true });
+      const el = e.target, hit = el.closest('[data-id]'), id = hit?.dataset.id, kind = hit?.dataset.kind, [x, y] = this.renderer.toWorld(e);
+      svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { cancel(); const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
+      const pan = () => { drag = { type: 'pan', x: e.clientX - this.renderer.view.x, y: e.clientY - this.renderer.view.y, sx: e.clientX, sy: e.clientY }; svg.classList.add('panning'); };
+      if (e.button === 1) { e.preventDefault(); return pan(); }
+      if (e.button === 2 && this.tool !== 'plus') { if (id) this.select(id); return; }
+      switch (this.tool) {
+        case 'select': {
+          if (!id) return pan();
+          const now = performance.now(), isName = !!el.closest('[data-name]');
+          const dbl = last.id === id && now - last.t < 400; last = dbl ? { id: null, t: 0 } : { id, t: now };
+          this.select(id);
+          const edit = dbl && (kind !== 'transition' || isName || !this.sim.isEnabled(this.net.transitions.findIndex(t => t.id === id)));   // ouvert au relâchement, si la souris n'a pas bougé
+          if (el.closest('[data-handle]')) { drag = { type: 'bend', id, edit, sx: e.clientX, sy: e.clientY, before: JSON.stringify(this.net) }; return; }
+          if (kind !== 'arc') { const n = this.net.node(id); drag = { type: 'move', id, edit, dx: n.x - x, dy: n.y - y, sx: e.clientX, sy: e.clientY, before: JSON.stringify(this.net), isName }; }
+          else drag = { type: 'arc', id, edit, sx: e.clientX, sy: e.clientY };
+          break;
+        }
+        case 'place': case 'transition':
+          if ([...this.net.places, ...this.net.transitions].some(n => Math.hypot(n.x - x, n.y - y) < 50)) { this.toast('Il y a déjà un nœud ici : cliquez dans une zone vide.', true); break; }
+          this.commit(n => { this.selected = (this.tool === 'place' ? n.addPlace(snap(x), snap(y)) : n.addTransition(snap(x), snap(y))).id; });
+          break;
+        case 'arc':
+          if (this.linkFrom) { this.link(id && kind !== 'arc' ? id : null); break; }
+          if (id && kind !== 'arc') { this.linkFrom = id; drag = { type: 'link', sx: e.clientX, sy: e.clientY }; this.temp = [x, y]; this.drawTemp(); }
+          else pan();
+          break;
+        case 'plus': case 'minus': {
+          if (kind !== 'place') { if (!id) pan(); else this.toast('Les jetons se placent uniquement dans les places.', true); break; }
+          const d = this.tool === 'minus' || e.button === 2 || e.shiftKey ? -1 : 1, p = this.net.place(id);
+          if (p.tokens + d < 0) this.toast(`${p.name} ne contient aucun jeton dans M0.`, true);
+          else if (p.tokens + d <= PetriNet.MAX_TOKENS) this.commit(n => { n.place(id).tokens += d; });
+          break;
+        }
+        case 'delete': if (id) this.commit(n => n.remove(id)); else pan();
+      }
+    });
+    svg.addEventListener('pointermove', e => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch && pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = svg.getBoundingClientRect();
+        this.renderer.zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); pinch = d; this.draw(); return;
+      }
+      const [x, y] = this.renderer.toWorld(e);
+      if (this.linkFrom) { this.temp = [x, y]; this.drawTemp(); }
+      if (!drag) return;
+      if (drag.sx !== undefined && !drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+      drag.moved = true;
+      if (drag.type === 'pan') { this.renderer.view.x = e.clientX - drag.x; this.renderer.view.y = e.clientY - drag.y; this.draw(); }
+      if (drag.type === 'move') { const n = this.net.node(drag.id); n.x = snap(x + drag.dx); n.y = snap(y + drag.dy); this.draw(); }
+      if (drag.type === 'bend') {
+        const a = this.net.arc(drag.id), S = this.net.node(a.source), T = this.net.node(a.target), dx = T.x - S.x, dy = T.y - S.y, l = Math.hypot(dx, dy) || 1;
+        const b = Math.round(((x - (S.x + T.x) / 2) * dy - (y - (S.y + T.y) / 2) * dx) / l * 2); a.bend = Math.abs(b) < 12 ? 0 : b; this.draw();
+      }
+    });
+    const cancel = () => { if (drag?.before && drag.moved) this.pushUndo(drag.before); drag = null; this.linkFrom = null; this.temp = null; this.renderer.over.innerHTML = ''; svg.classList.remove('panning'); };
+    const up = e => {
+      pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+      const d = drag; drag = null; svg.classList.remove('panning'); if (!d) return;
+      if (d.edit && !d.moved) { this.inlineEdit(d.id); return; }
+      if (d.type === 'pan' && !d.moved && this.tool === 'select') this.select(null);
+      if (d.type === 'link' && d.moved) { this.link(nodeAt(e)); }
+      if (d.before && d.moved) this.pushUndo(d.before);
+      if (d.type === 'move' && !d.moved && !d.isName) { const j = this.net.transitions.findIndex(t => t.id === d.id); if (j >= 0 && this.sim.isEnabled(j)) { this.selected = null; this.pause(); this.fire(j); } }
+    };
+    svg.addEventListener('pointerup', up);
+    svg.addEventListener('pointercancel', e => { pts.delete(e.pointerId); pinch = null; cancel(); });
+  }
+  link(target) {
+    const s = this.linkFrom; this.linkFrom = null; this.temp = null; this.renderer.over.innerHTML = '';
+    if (!target) return this.toast('Arc annulé : terminez-le sur une place ou une transition.', true);
+    this.commit(n => { this.selected = n.addArc(s, target).id; });
+  }
+  drawTemp() {
+    const n = this.net.node(this.linkFrom); if (!n) return;
+    this.renderer.over.innerHTML = `<path d="M${n.x} ${n.y}L${this.temp}" stroke="${this.renderer.palette.sel}" stroke-width="2" stroke-dasharray="6 5" pointer-events="none"/>`;
+  }
+
+  /* ---------- 8.8 Clavier ---------- */
+  bindKeys() {
+    addEventListener('keydown', e => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range', k = e.key.toLowerCase();
+      if ($('dlg').open) return;
+      if (e.ctrlKey || e.metaKey) {
+        if (k === 's') { e.preventDefault(); this.file('json'); } else if (k === 'o') { e.preventDefault(); this.file('open'); }
+        else if (typing) return;
+        else if (k === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); } else if (k === 'y') { e.preventDefault(); this.redo(); }
+        return;
+      }
+      if (typing || e.altKey) return;
+      const tool = App.TOOLS.find(t => t[1].toLowerCase() === k);
+      if (tool) return this.setTool(tool[0]);
+      if (/^[1-4]$/.test(k)) return this.setTab(App.TABS[k - 1][0]);
+      const onButton = /^(BUTTON|SUMMARY)$/.test(e.target.tagName) || e.target.type === 'range';
+      const act = {
+        escape: () => { if ($('graphbox')?.classList.contains('full')) return this.toggleFull(); document.querySelectorAll('.menu').forEach(m => { m.open = false; }); this.setTool('select'); this.select(null); },
+        delete: () => { if (this.selected) this.commit(n => n.remove(this.selected)); },
+        backspace: () => act.delete(), f2: () => { if (this.selected) this.inlineEdit(this.selected); },
+        ' ': () => { if (onButton) return true; this.play(); },
+        arrowright: () => { if (e.target.type === 'range') return true; this.pause(); this.step(); },
+        arrowleft: () => { if (e.target.type === 'range') return true; this.back(); },
+        r: () => this.reset(), h: () => $('random').click(), f: () => this.fit(), '+': () => this.zoom(1.2), '=': () => this.zoom(1.2), '-': () => this.zoom(1 / 1.2), '?': () => this.help()
+      };
+      if (act[k] && act[k]() !== true) e.preventDefault();
+    });
+  }
+
+  /* ---------- 8.9 Fichiers ---------- */
+  static download(name, data, type) {
+    const u = data.startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type }));
+    const a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+    if (!data.startsWith('data:')) setTimeout(() => URL.revokeObjectURL(u), 10000);
+  }
+  file(act) {
+    const base = this.net.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'reseau', dl = App.download;
+    if (act === 'new') { this.replace(new PetriNet()); this.setTool('place'); this.toast('Nouveau réseau. Ctrl+Z pour retrouver le précédent.'); }
+    if (act === 'open') $('file').click();
+    if (act === 'json') dl(base + '.json', JSON.stringify(this.net, null, 2), 'application/json');
+    if (act === 'pnml') dl(base + '.pnml', this.net.toPNML(), 'application/xml');
+    if (act === 'svg') dl(base + '.svg', Renderer.exportSVG(this.net, this.sim.M).svg, 'image/svg+xml');
+    if (act === 'png') {
+      const { svg, w, h } = Renderer.exportSVG(this.net, this.sim.M), img = new Image(), k = Math.min(2, 8000 / Math.max(w, h));
+      img.onload = () => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); dl(base + '.png', c.toDataURL('image/png')); };
+      img.onerror = () => this.toast('L’export PNG a échoué dans ce navigateur : utilisez l’export SVG.', true);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+    if (act === 'csv') dl(base + '_matrices.csv', this.csv(), 'text/csv;charset=utf-8');
+    if (act === 'latex') this.latexDialog(base);
+  }
+  csv() {
+    const { pre, post, C, M0 } = this.sim.mat, [P, T] = this.names(), q = s => /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const sec = (n, A) => [[n, ...T.map(q)], ...A.map((r, i) => [q(P[i]), ...r])].map(r => r.join(';')).join('\r\n');
+    return '\ufeff' + [sec('Pré', pre), sec('Post', post), sec('C', C), ['Marquage;M0;M', ...P.map((p, i) => [q(p), M0[i], this.sim.M[i]].join(';'))].join('\r\n')].join('\r\n\r\n') + '\r\n';
+  }
+  latex() {
+    const { pre, post, C, M0, m } = this.sim.mat, [P, T] = this.names();
+    const t = s => s.replace(/[\\{}$&#_%^~]/g, c => ({ '\\': '\\textbackslash{}', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}' }[c] || '\\' + c));
+    const mat = (n, A, col) => `% ${n} : lignes = ${P.join(', ')} ; colonnes = ${T.join(', ')}\n\\[\n${col ? `\\textcolor{${col}}{\\text{${n}}}` : n === 'C' ? 'C = \\text{Post} - \\text{Pré}' : n} =\n\\begin{array}{c@{\\;}c}\n & \\begin{array}{*{${m}}{c}} ${T.map(x => `\\text{${t(x)}}`).join(' & ')} \\end{array} \\\\\n \\begin{array}{r} ${P.map(x => `\\text{${t(x)}}`).join(' \\\\ ')} \\end{array} &\n \\left(\\begin{array}{*{${m}}{r}}\n${A.map(r => '  ' + r.join(' & ')).join(' \\\\\n')}\n \\end{array}\\right)\n\\end{array}\n\\]`;
+    const v = (n, M) => `${n} = \\left(\\begin{array}{r} ${M.join(' \\\\ ')} \\end{array}\\right)`;
+    return `% Nécessite : \\usepackage[utf8]{inputenc}, \\usepackage{amsmath}, \\usepackage{xcolor}\n${mat('Pré', pre, 'red')}\n\n${mat('Post', post, 'green!50!black')}\n\n${mat('C', C)}\n\n\\[\n${v('M_0', M0)} \\qquad ${v(`M_{${this.sim.history.length}}`, this.sim.M)}\n\\]\n`;
+  }
+  latexDialog(base) {
+    const d = $('dlg'); d.innerHTML = '<h2>Matrices en LaTeX</h2><textarea readonly aria-label="Code LaTeX"></textarea><div class="row" style="margin-top:12px"><button class="btn main" id="cp">Copier</button><button class="btn" id="dl">Télécharger .tex</button><span style="flex:1"></span><button class="btn" id="cl">Fermer</button></div>';
+    const ta = d.querySelector('textarea'); ta.value = this.latex(); d.showModal();
+    $('cp').onclick = async () => { ta.select(); try { await navigator.clipboard.writeText(ta.value); } catch { document.execCommand('copy'); } $('cp').textContent = 'Copié'; };
+    $('dl').onclick = () => App.download(base + '_matrices.tex', ta.value, 'text/x-tex'); $('cl').onclick = () => d.close();
+  }
+  async load(f) {
+    try {
+      const txt = (await f.text()).replace(/^\ufeff/, '').trim(); let net;
+      if (txt.startsWith('<')) net = PetriNet.fromPNML(txt);
+      else { let o; try { o = JSON.parse(txt); } catch { throw new Error('ce n’est ni du JSON valide, ni du PNML.'); } net = PetriNet.fromJSON(o); }
+      this.replace(net); this.toast(`« ${net.title} » ouvert : ${net.places.length} places, ${net.transitions.length} transitions, ${net.arcs.length} arcs.`);
+    } catch (e) { this.toast(`Impossible d’ouvrir ${f.name} : ${e.message}`, true); }
+  }
+  help() {
+    const d = $('dlg'), k = (a, b) => `<dt>${a.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${b}</dd>`;
+    d.innerHTML = `<h2>Aide</h2><p>Les transitions vertes sont franchissables : cliquez dessus pour les tirer. Les arcs rouges remplissent Pré, les arcs verts remplissent Post.</p>
+      <h3>Édition</h3><dl class="keys">${App.TOOLS.map(t => k(t[1], t[3])).join('')}${k('Suppr', 'Supprimer la sélection')}${k('F2', 'Renommer la sélection ou changer le poids')}${k('Ctrl+Z Ctrl+Y', 'Annuler, rétablir')}${k('Échap', 'Revenir à l’outil Sélection')}</dl>
+      <h3>Simulation</h3><dl class="keys">${k('Espace', 'Lecture automatique, pause')}${k('→ ←', 'Pas à pas, retour arrière')}${k('R', 'Reset vers M0')}${k('H', 'Tirage aléatoire')}</dl>
+      <h3>Vue et fichiers</h3><dl class="keys">${k('+ − F', 'Zoom, ajuster à la fenêtre (la molette zoome aussi)')}${k('1 2 3 4', 'Matrices, Simulation, Analyse, Invariants')}${k('Ctrl+S Ctrl+O', 'Enregistrer en JSON, ouvrir')}</dl>
+      <h3>Bon à savoir</h3><p>Double-clic sur un arc : poids. Double-clic sur une place ou sur le nom d’une transition : renommer. Arc sélectionné : glissez son point pour le courber. Modifier le réseau ou M0 ramène la simulation à M0. Le réseau est sauvegardé automatiquement dans ce navigateur.</p>
+      <div class="row" style="margin-top:16px"><button class="btn main" id="cl">Fermer</button></div>`;
+    d.showModal(); $('cl').onclick = () => d.close();
+  }
+}
+
+/* Démarrage */
+const app = new App();
+</script>
+</body>
+</html>
